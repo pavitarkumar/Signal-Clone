@@ -13,7 +13,10 @@ import type {
   MessagesPageResponse,
 } from "@/types/chat";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
+  /\/+$/,
+  ""
+);
 export const TOKEN_STORAGE_KEY = "signal_clone_token";
 
 export class ApiError extends Error {

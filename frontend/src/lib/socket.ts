@@ -2,6 +2,18 @@ import type { WsServerEvent } from "@/types/chat";
 
 const DEFAULT_WS_URL = "ws://localhost:8000/ws";
 
+function resolveDefaultWsUrl(): string {
+  const explicit = process.env.NEXT_PUBLIC_WS_URL?.trim();
+  if (explicit) return explicit;
+  const api = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (api) {
+    const normalized = api.replace(/\/+$/, "");
+    if (normalized.startsWith("https://")) return `wss://${normalized.slice(8)}/ws`;
+    if (normalized.startsWith("http://")) return `ws://${normalized.slice(7)}/ws`;
+  }
+  return DEFAULT_WS_URL;
+}
+
 type EventListener = (event: WsServerEvent) => void;
 type StatusListener = (status: "disconnected" | "connecting" | "connected") => void;
 
@@ -18,7 +30,7 @@ class SignalSocketClient {
   private reconnectListeners = new Set<() => void>();
 
   private get wsUrl(): string {
-    return process.env.NEXT_PUBLIC_WS_URL ?? DEFAULT_WS_URL;
+    return resolveDefaultWsUrl();
   }
 
   private emitStatus(status: "disconnected" | "connecting" | "connected"): void {

@@ -1,8 +1,14 @@
 from collections.abc import Generator
+from pathlib import Path
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
+
+if settings.database_url.startswith("sqlite:///"):
+    raw_path = settings.database_url.removeprefix("sqlite:///")
+    if raw_path and raw_path != ":memory:":
+        Path(raw_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
 
 connect_args = (
     {"check_same_thread": False}
