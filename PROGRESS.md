@@ -15,12 +15,12 @@ Status legend:
 | Phase 1 | Scaffold both apps, models, seed script, health check | 6 | 6 | 100% |
 | Phase 2 | Auth, onboarding, session persistence | 4 | 4 | 100% |
 | Phase 3 | Three-column layout with real data from the API | 4 | 4 | 100% |
-| Phase 4 | Real-time direct messaging, receipts, typing, presence | 0 | 5 | 0% |
+| Phase 4 | Real-time direct messaging, receipts, typing, presence | 5 | 5 | 100% |
 | Phase 5 | Groups and admin controls | 0 | 3 | 0% |
 | Phase 6 | Search, contacts, settings, toasts | 0 | 4 | 0% |
 | Phase 7 | Bonus: reply, reactions, attachments, disappearing messages, dark mode, shortcuts | 0 | 5 | 0% |
 | Phase 8 | Tests, README, deployment | 0 | 4 | 0% |
-| **Total** | **All Phases** | **14** | **35** | **40%** |
+| **Total** | **All Phases** | **19** | **35** | **54%** |
 
 ---
 
@@ -45,11 +45,11 @@ Status legend:
 - [x] **P3.4** Wire UI to real API data and verify seeded chats, unread badges, message groups/radii, and cursor pagination.
 
 ## Phase 4: Real-time direct messaging, receipts, typing, presence
-- [ ] **P4.1** Implement `POST /conversations/{id}/messages` with `client_id` idempotency (`UNIQUE(sender_id, client_id)`) and `message_receipts` creation.
-- [ ] **P4.2** Implement backend WebSocket hub (`/ws`, `realtime/manager.py`, `events.py`, `ws.py`) with membership validation for client events (`typing.start`, `typing.stop`, `message.delivered`, `message.read`) and server broadcasts (`message.new`, `message.status`, `typing`, `presence`, `conversation.updated`).
-- [ ] **P4.3** Implement frontend socket client (`src/lib/socket.ts`) and `useSocket` hook with reconnect recovery (refetch conversations and missed messages).
-- [ ] **P4.4** Implement `Composer`, optimistic client sending (`client_id` -> server copy replacement), `StatusTicks` (sending, sent, delivered, read), `TypingIndicator`, and presence status.
-- [ ] **P4.5** Test real-time messaging, receipts progression, typing dots, online/last-seen presence, and reconnect sync across two concurrent sessions.
+- [x] **P4.1** Implement `POST /conversations/{id}/messages` with `client_id` idempotency (`UNIQUE(sender_id, client_id)`) and `message_receipts` creation.
+- [x] **P4.2** Implement backend WebSocket hub (`/ws`, `realtime/manager.py`, `events.py`, `ws.py`) with membership validation for client events (`typing.start`, `typing.stop`, `message.delivered`, `message.read`) and server broadcasts (`message.new`, `message.status`, `typing`, `presence`, `conversation.updated`).
+- [x] **P4.3** Implement frontend socket client (`src/lib/socket.ts`) and `useSocket` hook with reconnect recovery (refetch conversations and missed messages).
+- [x] **P4.4** Implement `Composer`, optimistic client sending (`client_id` -> server copy replacement), `StatusTicks` (sending, sent, delivered, read), `TypingIndicator`, and presence status.
+- [x] **P4.5** Test real-time messaging, receipts progression, typing dots, online/last-seen presence, and reconnect sync across two concurrent sessions.
 
 ## Phase 5: Groups and admin controls
 - [ ] **P5.1** Implement backend group & member endpoints (`POST /conversations/group`, `GET /conversations/{id}/members`, `POST /conversations/{id}/members`, `DELETE /conversations/{id}/members/{userId}`) with admin-only add/remove checks and socket removal enforcement.
@@ -107,4 +107,4 @@ Status legend:
 - Keep route handlers thin and isolate business logic inside `backend/app/services/`.
 
 ## Next task
-- Begin **Phase 4 (`P4.1` to `P4.5`)**: Real-time direct messaging, receipts, typing indicators, and presence via WebSockets (`/ws`).
+- Begin **Phase 5 (`P5.1` to `P5.3`)**: Groups and admin controls (`POST /conversations/group`, member add/remove, admin enforcement, `NewGroupModal`, `GroupInfoPanel`).

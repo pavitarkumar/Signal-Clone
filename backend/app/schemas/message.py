@@ -1,6 +1,15 @@
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class CreateMessageIn(BaseModel):
+    """Payload to send a message with client-side idempotency key."""
+
+    client_id: str = Field(..., min_length=1, max_length=64)
+    type: str = Field(default="text", min_length=1, max_length=24)
+    body: str = Field(..., max_length=4000)
+    reply_to_id: int | None = None
 
 
 class ReactionSummary(BaseModel):

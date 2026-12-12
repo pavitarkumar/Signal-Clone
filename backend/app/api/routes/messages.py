@@ -4,9 +4,11 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_current_user
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.message import MessagesPageOut
+from app.realtime.events import build_event
+from app.realtime.manager import manager
+from app.schemas.message import CreateMessageIn, MessageOut, MessagesPageOut
 from app.services.auth_service import AuthServiceError
-from app.services.message_service import list_messages_page
+from app.services.message_service import create_message, list_messages_page
 
 router = APIRouter(tags=["messages"])
 
@@ -30,3 +32,48 @@ def get_conversation_messages(
         )
     except AuthServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+@router.post("/conversations/{conversation_id}/messages", response_model=MessageOut)
+async def send_conversation_message(
+    conversation_id: int,
+    payload: CreateMessageIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MessageOut:
+    """Create a message idempotently and broadcast message.new + conversation.updated."""
+    try:
+        msg_out, member_ids, created = create_message(
+            db,
+            conversation_id=conversation_id,
+            sender_id=current_user.id,
+            payload=payload,
+        )
+    except AuthServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    if created:
+        await manager.send_to_users(
+            member_ids,
+            build_event("message.new", msg_out.model_dump(mode="json")),
+        )
+        await manager.send_to_users(
+            member_ids,
+            build_event(
+                "conversation.updated",
+                {
+                    "conversation_id": msg_out.conversation_id,
+                    "updated_at": msg_out.created_at.isoformat(),
+                    "last_message": {
+                        "id": msg_out.id,
+                        "sender_id": msg_out.sender_id,
+                        "sender_name": msg_out.sender_name,
+                        "type": msg_out.type,
+                        "body": msg_out.body,
+                        "created_at": msg_out.created_at.isoformat(),
+                        "status": msg_out.status,
+                    },
+                },
+            ),
+        )
+    return msg_out

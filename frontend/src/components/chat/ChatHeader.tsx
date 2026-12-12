@@ -3,18 +3,31 @@
 import { ArrowLeft, MoreHorizontal, Search, Video } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { formatLastSeen } from "@/lib/format";
-import type { ConversationItemData } from "@/types/chat";
+import type { ConversationItemData, TypingUserInfo } from "@/types/chat";
 
 interface ChatHeaderProps {
   conversation: ConversationItemData;
+  typingUsers: TypingUserInfo[];
   onBack: () => void;
 }
 
-export function ChatHeader({ conversation, onBack }: ChatHeaderProps) {
-  const subtitle =
+export function ChatHeader({ conversation, typingUsers, onBack }: ChatHeaderProps) {
+  let subtitle =
     conversation.type === "direct"
       ? formatLastSeen(conversation.last_seen_at, conversation.is_online)
       : "Group";
+  let subtitleClass =
+    conversation.type === "direct" && conversation.is_online
+      ? "text-emerald-600 font-medium"
+      : "text-text-secondary";
+
+  if (typingUsers.length > 0) {
+    subtitle =
+      typingUsers.length === 1
+        ? `${typingUsers[0].displayName.split(" ")[0]} is typing...`
+        : `${typingUsers.length} people are typing...`;
+    subtitleClass = "text-accent font-medium";
+  }
 
   return (
     <header className="h-[60px] px-3 md:px-4 border-b border-divider bg-bg-window flex items-center justify-between gap-3 shrink-0">
@@ -34,15 +47,7 @@ export function ChatHeader({ conversation, onBack }: ChatHeaderProps) {
           <h2 className="text-[15px] font-semibold text-text-primary truncate leading-tight">
             {conversation.title}
           </h2>
-          <p
-            className={`text-xs truncate leading-tight mt-0.5 ${
-              conversation.type === "direct" && conversation.is_online
-                ? "text-emerald-600 font-medium"
-                : "text-text-secondary"
-            }`}
-          >
-            {subtitle}
-          </p>
+          <p className={`text-xs truncate leading-tight mt-0.5 ${subtitleClass}`}>{subtitle}</p>
         </div>
       </div>
 

@@ -1,21 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Lock, LogOut, Phone, Layers, Settings } from "lucide-react";
+import { Layers, Loader2, Lock, LogOut, Phone, Settings, WifiOff } from "lucide-react";
 import { ChatPane } from "@/components/layout/ChatPane";
 import { NavRail, type NavTab } from "@/components/layout/NavRail";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
+import { useSocket } from "@/hooks/useSocket";
+import { signalSocket } from "@/lib/socket";
 import { useAuthStore } from "@/store/auth";
 import { useConversationsStore } from "@/store/conversations";
 import { useMessagesStore } from "@/store/messages";
 
 export default function ChatsPage() {
   const router = useRouter();
-  const { user, hydrated, isNewUser, hydrate, logout } = useAuthStore();
+  const { user, token, hydrated, isNewUser, hydrate, logout } = useAuthStore();
   const {
     items: conversations,
     selectedId,
@@ -23,16 +25,27 @@ export default function ChatsPage() {
     unreadOnly,
     loading: convLoading,
     error: convError,
+    typingByConv,
     fetchConversations,
     selectConversation,
     setSearchQuery,
     toggleUnreadOnly,
+    applyOptimisticPreview,
     reset: resetConversations,
   } = useConversationsStore();
-  const { byConv, loadInitial, loadOlder, reset: resetMessages } = useMessagesStore();
+  const {
+    byConv,
+    loadInitial,
+    loadOlder,
+    sendMessageOptimistic,
+    retrySendMessage,
+    reset: resetMessages,
+  } = useMessagesStore();
 
   const [activeTab, setActiveTab] = useState<NavTab>("chats");
   const [composeNotice, setComposeNotice] = useState(false);
+
+  const socketStatus = useSocket(token, user && !isNewUser ? user.id : null);
 
   useEffect(() => {
     void hydrate();
@@ -57,7 +70,18 @@ export default function ChatsPage() {
     }
   }, [selectedId, loadInitial]);
 
+  const handleTypingStart = useCallback(() => {
+    if (selectedId === null) return;
+    signalSocket.send("typing.start", { conversation_id: selectedId });
+  }, [selectedId]);
+
+  const handleTypingStop = useCallback(() => {
+    if (selectedId === null) return;
+    signalSocket.send("typing.stop", { conversation_id: selectedId });
+  }, [selectedId]);
+
   async function handleLogout() {
+    signalSocket.disconnect();
     resetConversations();
     resetMessages();
     await logout();
@@ -75,11 +99,20 @@ export default function ChatsPage() {
   const selectedConversation =
     selectedId !== null ? conversations.find((c) => c.id === selectedId) ?? null : null;
   const unreadChatsCount = conversations.filter((c) => c.unread_count > 0).length;
-
   const isMobileChatOpen = activeTab === "chats" && selectedConversation !== null;
 
   return (
     <main className="h-screen w-screen overflow-hidden bg-bg-window">
+      {socketStatus === "disconnected" && (
+        <div
+          role="status"
+          className="fixed bottom-20 md:bottom-4 left-1/2 -translate-x-1/2 z-50 rounded-full bg-amber-600 text-white text-xs px-3.5 py-1.5 shadow-md flex items-center gap-1.5"
+        >
+          <WifiOff className="h-3.5 w-3.5" />
+          <span>Disconnected — reconnecting...</span>
+        </div>
+      )}
+
       {composeNotice && (
         <div
           role="status"
@@ -133,6 +166,9 @@ export default function ChatsPage() {
                 conversation={selectedConversation}
                 currentUserId={user.id}
                 bucket={selectedConversation ? byConv[selectedConversation.id] : undefined}
+                typingUsers={
+                  selectedConversation ? typingByConv[selectedConversation.id] ?? [] : []
+                }
                 onBack={() => selectConversation(null)}
                 onLoadOlder={() => {
                   if (selectedConversation) void loadOlder(selectedConversation.id);
@@ -140,6 +176,18 @@ export default function ChatsPage() {
                 onRetryMessages={() => {
                   if (selectedConversation) void loadInitial(selectedConversation.id, true);
                 }}
+                onSendMessage={(body) => {
+                  if (!selectedConversation) return;
+                  void sendMessageOptimistic(selectedConversation.id, user, body, (optMsg) => {
+                    applyOptimisticPreview(selectedConversation.id, optMsg);
+                  });
+                }}
+                onRetrySend={(clientId) => {
+                  if (!selectedConversation) return;
+                  void retrySendMessage(selectedConversation.id, clientId);
+                }}
+                onTypingStart={handleTypingStart}
+                onTypingStop={handleTypingStop}
               />
             </div>
           </>

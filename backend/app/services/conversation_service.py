@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -11,17 +11,9 @@ from app.models import (
     MessageReceipt,
     User,
 )
+from app.realtime.manager import manager
 from app.schemas.conversation import ConversationListItem, LastMessagePreview
 from app.services.auth_service import AuthServiceError
-
-ONLINE_WINDOW = timedelta(minutes=5)
-
-
-def is_user_online(last_seen_at: datetime | None) -> bool:
-    if last_seen_at is None:
-        return False
-    ts = last_seen_at if last_seen_at.tzinfo is not None else last_seen_at.replace(tzinfo=timezone.utc)
-    return (datetime.now(timezone.utc) - ts) <= ONLINE_WINDOW
 
 
 def compute_receipt_status(receipts: list[MessageReceipt]) -> str:
@@ -56,6 +48,36 @@ def ensure_active_member(db: Session, conversation_id: int, user_id: int) -> Con
     if not member:
         raise AuthServiceError("You are not a member of this conversation", 403)
     return conv
+
+
+def get_active_member_ids(db: Session, conversation_id: int) -> list[int]:
+    """Return active user IDs in a conversation."""
+    return list(
+        db.scalars(
+            select(ConversationMember.user_id).where(
+                ConversationMember.conversation_id == conversation_id,
+                ConversationMember.left_at.is_(None),
+            )
+        ).all()
+    )
+
+
+def get_peer_user_ids_for_user(db: Session, user_id: int) -> list[int]:
+    """Return distinct active co-members sharing any conversation with user_id."""
+    my_convs = select(ConversationMember.conversation_id).where(
+        ConversationMember.user_id == user_id,
+        ConversationMember.left_at.is_(None),
+    )
+    peers = db.scalars(
+        select(ConversationMember.user_id)
+        .distinct()
+        .where(
+            ConversationMember.conversation_id.in_(my_convs),
+            ConversationMember.left_at.is_(None),
+            ConversationMember.user_id != user_id,
+        )
+    ).all()
+    return list(peers)
 
 
 def _hydrate_conversations(
@@ -116,10 +138,10 @@ def _hydrate_conversations(
         ).all():
             receipts_by_msg[r.message_id].append(r)
 
-    # 4. Batch-compute unread counts per conversation in one GROUP BY query
+    # 4. Batch-compute unread counts per conversation using ONLY current_user_id's receipts
     unread_rows = db.execute(
         select(Message.conversation_id, func.count(Message.id))
-        .outerjoin(
+        .join(
             MessageReceipt,
             (MessageReceipt.message_id == Message.id)
             & (MessageReceipt.user_id == current_user_id),
@@ -142,7 +164,7 @@ def _hydrate_conversations(
             title = _user_label(peer)
             avatar_url = peer.avatar_url if peer else None
             peer_id = peer.id if peer else None
-            online = is_user_online(peer.last_seen_at) if peer else False
+            online = manager.is_online(peer.id) if peer else False
             last_seen = peer.last_seen_at if peer else None
         else:
             title = conv.name or "Group"

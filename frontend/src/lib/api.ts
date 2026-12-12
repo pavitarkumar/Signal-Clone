@@ -5,7 +5,12 @@ import type {
   UploadResponse,
   User,
 } from "@/types/auth";
-import type { ConversationItemData, MessagesPageResponse } from "@/types/chat";
+import type {
+  ConversationItemData,
+  CreateMessagePayload,
+  MessageData,
+  MessagesPageResponse,
+} from "@/types/chat";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export const TOKEN_STORAGE_KEY = "signal_clone_token";
@@ -128,5 +133,11 @@ export const chatApi = {
     return apiFetch<MessagesPageResponse>(
       `/conversations/${conversationId}/messages?${params.toString()}`
     );
+  },
+  sendMessage(conversationId: number, payload: CreateMessagePayload) {
+    return apiFetch<MessageData>(`/conversations/${conversationId}/messages`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 };

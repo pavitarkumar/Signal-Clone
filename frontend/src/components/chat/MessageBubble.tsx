@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertCircle, RotateCcw } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { StatusTicks } from "@/components/chat/StatusTicks";
 import { formatMessageTime, getSenderColor } from "@/lib/format";
@@ -11,6 +12,7 @@ interface MessageBubbleProps {
   isGroup: boolean;
   isFirstInGroup: boolean;
   isLastInGroup: boolean;
+  onRetry?: (clientId: string) => void;
 }
 
 function bubbleRadius(isOwn: boolean, isFirst: boolean, isLast: boolean): string {
@@ -31,20 +33,18 @@ export function MessageBubble({
   isGroup,
   isFirstInGroup,
   isLastInGroup,
+  onRetry,
 }: MessageBubbleProps) {
   const radiusCls = bubbleRadius(isOwn, isFirstInGroup, isLastInGroup);
   const spacingCls = isFirstInGroup ? "mt-3" : "mt-0.5";
 
   return (
-    <div
-      className={`flex flex-col ${isOwn ? "items-end" : "items-start"} ${spacingCls}`}
-    >
+    <div className={`flex flex-col ${isOwn ? "items-end" : "items-start"} ${spacingCls}`}>
       <div
         className={`flex items-end gap-2 max-w-[82%] md:max-w-[68%] ${
           isOwn ? "flex-row-reverse" : "flex-row"
         }`}
       >
-        {/* Group sender avatar slot aligned to last message in sender's consecutive run */}
         {!isOwn && isGroup && (
           <div className="w-7 shrink-0">
             {isLastInGroup ? (
@@ -61,7 +61,9 @@ export function MessageBubble({
         <div
           className={`px-3.5 py-2 text-[14px] leading-[1.4] break-words ${radiusCls} ${
             isOwn
-              ? "bg-bubble-out text-[var(--color-bubble-out-text)]"
+              ? message.sendFailed
+                ? "bg-red-600 text-white"
+                : "bg-bubble-out text-[var(--color-bubble-out-text)]"
               : "bg-bubble-in text-[var(--color-bubble-in-text)]"
           }`}
         >
@@ -82,11 +84,30 @@ export function MessageBubble({
               }`}
             >
               <span>{formatMessageTime(message.created_at)}</span>
-              {isOwn && <StatusTicks status={message.status} variant="bubble" />}
+              {isOwn && !message.sendFailed && (
+                <StatusTicks status={message.status} variant="bubble" />
+              )}
             </span>
           </div>
         </div>
       </div>
+
+      {isOwn && message.sendFailed && (
+        <div className="flex items-center gap-1.5 mt-1 text-xs text-red-600">
+          <AlertCircle className="h-3.5 w-3.5" />
+          <span>Failed to send</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={() => onRetry(message.client_id)}
+              className="inline-flex items-center gap-1 font-semibold underline hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded px-1"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Retry</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {message.reactions.length > 0 && (
         <div

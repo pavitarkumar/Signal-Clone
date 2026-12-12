@@ -43,6 +43,7 @@ export interface MessageData {
   expires_at: string | null;
   status: MessageStatus;
   reactions: ReactionSummary[];
+  sendFailed?: boolean;
 }
 
 export interface MessagesPageResponse {
@@ -50,3 +51,55 @@ export interface MessagesPageResponse {
   next_before: number | null;
   has_more: boolean;
 }
+
+export interface CreateMessagePayload {
+  client_id: string;
+  type: string;
+  body: string;
+  reply_to_id?: number | null;
+}
+
+export interface TypingUserInfo {
+  userId: number;
+  displayName: string;
+  expiresAt: number;
+}
+
+export type WsServerEvent =
+  | { type: "auth.ok"; data: { user_id: number } }
+  | { type: "auth.error"; data: { detail: string } }
+  | { type: "message.new"; data: MessageData }
+  | {
+      type: "message.status";
+      data: {
+        conversation_id: number;
+        message_id: number;
+        status: Exclude<MessageStatus, "sending">;
+      };
+    }
+  | {
+      type: "typing";
+      data: {
+        conversation_id: number;
+        user_id: number;
+        display_name: string;
+        is_typing: boolean;
+      };
+    }
+  | {
+      type: "presence";
+      data: {
+        user_id: number;
+        is_online: boolean;
+        last_seen_at: string | null;
+      };
+    }
+  | {
+      type: "conversation.updated";
+      data: {
+        conversation_id: number;
+        updated_at?: string;
+        last_message?: LastMessagePreview;
+        unread_cleared_by?: number;
+      };
+    };

@@ -2,7 +2,8 @@
 
 import { create } from "zustand";
 import { chatApi } from "@/lib/api";
-import type { MessageData } from "@/types/chat";
+import type { User } from "@/types/auth";
+import type { MessageData, MessageStatus } from "@/types/chat";
 
 export interface ConversationMessagesBucket {
   items: MessageData[];
@@ -10,6 +11,7 @@ export interface ConversationMessagesBucket {
   hasMore: boolean;
   loadingInitial: boolean;
   loadingMore: boolean;
+  stale?: boolean;
   error: string | null;
 }
 
@@ -22,21 +24,81 @@ const EMPTY_BUCKET: ConversationMessagesBucket = {
   error: null,
 };
 
+const PAGE_LIMIT = 15;
+const STATUS_RANK: Record<MessageStatus, number> = {
+  sending: 0,
+  sent: 1,
+  delivered: 2,
+  read: 3,
+};
+
+function makeClientId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `cid-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function higherStatus(a: MessageStatus, b: MessageStatus): MessageStatus {
+  return STATUS_RANK[a] >= STATUS_RANK[b] ? a : b;
+}
+
+function mergeMessageIntoList(items: MessageData[], incoming: MessageData): MessageData[] {
+  const byClientIdx = items.findIndex((m) => m.client_id === incoming.client_id);
+  const byIdIdx = items.findIndex((m) => m.id === incoming.id);
+  const idx = byClientIdx !== -1 ? byClientIdx : byIdIdx;
+
+  if (idx !== -1) {
+    const prev = items[idx];
+    const next = [...items];
+    next[idx] = {
+      ...incoming,
+      status: higherStatus(prev.status, incoming.status),
+      sendFailed: false,
+    };
+    return next;
+  }
+
+  const next = [...items, { ...incoming, sendFailed: false }];
+  next.sort((a, b) => {
+    if (a.id > 0 && b.id > 0) return a.id - b.id;
+    return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+  });
+  return next;
+}
+
 interface MessagesState {
   byConv: Record<number, ConversationMessagesBucket>;
   loadInitial: (convId: number, force?: boolean) => Promise<void>;
   loadOlder: (convId: number) => Promise<void>;
+  markStaleExcept: (activeConvId: number | null) => void;
+  sendMessageOptimistic: (
+    convId: number,
+    user: User,
+    body: string,
+    onOptimisticCreated?: (msg: MessageData) => void
+  ) => Promise<MessageData | null>;
+  retrySendMessage: (convId: number, clientId: string) => Promise<MessageData | null>;
+  receiveWsMessage: (msg: MessageData) => void;
+  updateMessageStatus: (
+    convId: number,
+    messageId: number,
+    status: Exclude<MessageStatus, "sending">
+  ) => void;
   reset: () => void;
 }
-
-const PAGE_LIMIT = 10;
 
 export const useMessagesStore = create<MessagesState>((set, get) => ({
   byConv: {},
 
   loadInitial: async (convId: number, force = false) => {
     const existing = get().byConv[convId];
-    if (!force && existing && (existing.items.length > 0 || existing.loadingInitial)) {
+    if (
+      !force &&
+      existing &&
+      !existing.stale &&
+      (existing.items.length > 0 || existing.loadingInitial)
+    ) {
       return;
     }
 
@@ -49,19 +111,31 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
 
     try {
       const page = await chatApi.getMessages(convId, null, PAGE_LIMIT);
-      set((state) => ({
-        byConv: {
-          ...state.byConv,
-          [convId]: {
-            items: page.items,
-            nextBefore: page.next_before,
-            hasMore: page.has_more,
-            loadingInitial: false,
-            loadingMore: false,
-            error: null,
+      set((state) => {
+        const current = state.byConv[convId] ?? EMPTY_BUCKET;
+        let merged = [...current.items];
+        for (const srv of page.items) {
+          merged = mergeMessageIntoList(merged, srv);
+        }
+        const hadOlderLoaded =
+          current.items.some((m) => m.id > 0) &&
+          page.items.length > 0 &&
+          current.items[0].id < page.items[0].id;
+        return {
+          byConv: {
+            ...state.byConv,
+            [convId]: {
+              items: merged,
+              nextBefore: hadOlderLoaded ? current.nextBefore : page.next_before,
+              hasMore: hadOlderLoaded ? current.hasMore : page.has_more,
+              loadingInitial: false,
+              loadingMore: false,
+              stale: false,
+              error: null,
+            },
           },
-        },
-      }));
+        };
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to load messages";
       set((state) => ({
@@ -125,5 +199,176 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
     }
   },
 
+  sendMessageOptimistic: async (convId, user, body, onOptimisticCreated) => {
+    const clean = body.trim();
+    if (!clean) return null;
+
+    const clientId = makeClientId();
+    const optimistic: MessageData = {
+      id: -Date.now() - Math.floor(Math.random() * 1000),
+      conversation_id: convId,
+      sender_id: user.id,
+      sender_name: user.display_name || user.username || user.phone || "You",
+      sender_avatar_url: user.avatar_url,
+      client_id: clientId,
+      type: "text",
+      body: clean,
+      reply_to_id: null,
+      created_at: new Date().toISOString(),
+      expires_at: null,
+      status: "sending",
+      reactions: [],
+      sendFailed: false,
+    };
+
+    set((state) => {
+      const bucket = state.byConv[convId] ?? EMPTY_BUCKET;
+      return {
+        byConv: {
+          ...state.byConv,
+          [convId]: { ...bucket, items: [...bucket.items, optimistic] },
+        },
+      };
+    });
+    onOptimisticCreated?.(optimistic);
+
+    try {
+      const saved = await chatApi.sendMessage(convId, {
+        client_id: clientId,
+        type: "text",
+        body: clean,
+      });
+      set((state) => {
+        const bucket = state.byConv[convId] ?? EMPTY_BUCKET;
+        return {
+          byConv: {
+            ...state.byConv,
+            [convId]: { ...bucket, items: mergeMessageIntoList(bucket.items, saved) },
+          },
+        };
+      });
+      return saved;
+    } catch {
+      set((state) => {
+        const bucket = state.byConv[convId] ?? EMPTY_BUCKET;
+        return {
+          byConv: {
+            ...state.byConv,
+            [convId]: {
+              ...bucket,
+              items: bucket.items.map((m) =>
+                m.client_id === clientId ? { ...m, sendFailed: true } : m
+              ),
+            },
+          },
+        };
+      });
+      return null;
+    }
+  },
+
+  retrySendMessage: async (convId, clientId) => {
+    const bucket = get().byConv[convId];
+    const target = bucket?.items.find((m) => m.client_id === clientId);
+    if (!target || !target.body) return null;
+
+    set((state) => {
+      const curr = state.byConv[convId] ?? EMPTY_BUCKET;
+      return {
+        byConv: {
+          ...state.byConv,
+          [convId]: {
+            ...curr,
+            items: curr.items.map((m) =>
+              m.client_id === clientId ? { ...m, sendFailed: false, status: "sending" } : m
+            ),
+          },
+        },
+      };
+    });
+
+    try {
+      const saved = await chatApi.sendMessage(convId, {
+        client_id: clientId,
+        type: target.type,
+        body: target.body,
+      });
+      set((state) => {
+        const curr = state.byConv[convId] ?? EMPTY_BUCKET;
+        return {
+          byConv: {
+            ...state.byConv,
+            [convId]: { ...curr, items: mergeMessageIntoList(curr.items, saved) },
+          },
+        };
+      });
+      return saved;
+    } catch {
+      set((state) => {
+        const curr = state.byConv[convId] ?? EMPTY_BUCKET;
+        return {
+          byConv: {
+            ...state.byConv,
+            [convId]: {
+              ...curr,
+              items: curr.items.map((m) =>
+                m.client_id === clientId ? { ...m, sendFailed: true } : m
+              ),
+            },
+          },
+        };
+      });
+      return null;
+    }
+  },
+
+  receiveWsMessage: (msg) => {
+    set((state) => {
+      const bucket = state.byConv[msg.conversation_id];
+      if (!bucket) return state;
+      return {
+        byConv: {
+          ...state.byConv,
+          [msg.conversation_id]: {
+            ...bucket,
+            items: mergeMessageIntoList(bucket.items, msg),
+          },
+        },
+      };
+    });
+  },
+
+  updateMessageStatus: (convId, messageId, status) => {
+    set((state) => {
+      const bucket = state.byConv[convId];
+      if (!bucket) return state;
+      let changed = false;
+      const nextItems = bucket.items.map((m) => {
+        if (m.id !== messageId) return m;
+        const nextStatus = higherStatus(m.status, status);
+        if (nextStatus === m.status) return m;
+        changed = true;
+        return { ...m, status: nextStatus };
+      });
+      if (!changed) return state;
+      return {
+        byConv: {
+          ...state.byConv,
+          [convId]: { ...bucket, items: nextItems },
+        },
+      };
+    });
+  },
+
   reset: () => set({ byConv: {} }),
+
+  markStaleExcept: (activeConvId: number | null) =>
+    set((state) => {
+      const next: Record<number, ConversationMessagesBucket> = {};
+      for (const [key, bucket] of Object.entries(state.byConv)) {
+        const cid = Number(key);
+        next[cid] = cid === activeConvId ? bucket : { ...bucket, stale: true };
+      }
+      return { byConv: next };
+    }),
 }));

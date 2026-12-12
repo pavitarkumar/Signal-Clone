@@ -1,57 +1,146 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Mic, Plus, SendHorizontal, Smile } from "lucide-react";
 
-export function Composer() {
+interface ComposerProps {
+  conversationId: number;
+  onSend: (body: string) => void;
+  onTypingStart: () => void;
+  onTypingStop: () => void;
+}
+
+export function Composer({
+  conversationId,
+  onSend,
+  onTypingStart,
+  onTypingStop,
+}: ComposerProps) {
   const [draft, setDraft] = useState("");
-  const [phaseHint, setPhaseHint] = useState(false);
+  const [featureHint, setFeatureHint] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastTypingEmitRef = useRef(0);
+  const stopTypingTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setDraft("");
+    setFeatureHint(false);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
+    return () => {
+      if (stopTypingTimerRef.current !== null) {
+        window.clearTimeout(stopTypingTimerRef.current);
+        stopTypingTimerRef.current = null;
+      }
+      onTypingStop();
+    };
+  }, [conversationId, onTypingStop]);
+
+  function resizeTextarea(el: HTMLTextAreaElement) {
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }
+
+  function scheduleTypingStop() {
+    if (stopTypingTimerRef.current !== null) {
+      window.clearTimeout(stopTypingTimerRef.current);
+    }
+    stopTypingTimerRef.current = window.setTimeout(() => {
+      stopTypingTimerRef.current = null;
+      onTypingStop();
+    }, 2500);
+  }
+
+  function handleDraftChange(value: string) {
+    setDraft(value);
+    if (featureHint) setFeatureHint(false);
+    if (textareaRef.current) resizeTextarea(textareaRef.current);
+
+    if (!value.trim()) {
+      if (stopTypingTimerRef.current !== null) {
+        window.clearTimeout(stopTypingTimerRef.current);
+        stopTypingTimerRef.current = null;
+      }
+      onTypingStop();
+      return;
+    }
+
+    const now = Date.now();
+    if (now - lastTypingEmitRef.current > 2000) {
+      lastTypingEmitRef.current = now;
+      onTypingStart();
+    }
+    scheduleTypingStop();
+  }
+
+  function submitDraft() {
+    const clean = draft.trim();
+    if (!clean) return;
+    if (stopTypingTimerRef.current !== null) {
+      window.clearTimeout(stopTypingTimerRef.current);
+      stopTypingTimerRef.current = null;
+    }
+    lastTypingEmitRef.current = 0;
+    onTypingStop();
+    onSend(clean);
+    setDraft("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      submitDraft();
+    }
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setPhaseHint(true);
+    submitDraft();
   }
 
   return (
     <div className="border-t border-divider bg-bg-window px-3 md:px-4 py-2.5 shrink-0">
-      {phaseHint && (
+      {featureHint && (
         <p className="text-[11px] text-text-secondary mb-1.5 px-2">
-          Composer layout preview — real-time sending will be enabled in Phase 4.
+          Attachments and emoji picker are planned in Phase 7.
         </p>
       )}
 
-      <form onSubmit={handleSubmit} className="flex items-center gap-2">
+      <form onSubmit={handleSubmit} className="flex items-end gap-2">
         <button
           type="button"
           aria-label="Attach file"
           title="Attachments (Phase 7)"
-          onClick={() => setPhaseHint(true)}
+          onClick={() => setFeatureHint(true)}
           className="h-9 w-9 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
         >
           <Plus className="h-5 w-5" />
         </button>
 
-        <div className="flex-1 flex items-center rounded-full bg-bg-input px-3.5 py-1.5 border border-transparent focus-within:border-accent/40 focus-within:bg-bg-window transition-colors">
+        <div className="flex-1 flex items-end rounded-[22px] bg-bg-input px-3.5 py-2 border border-transparent focus-within:border-accent/40 focus-within:bg-bg-window transition-colors">
           <button
             type="button"
             aria-label="Insert emoji"
             title="Emoji"
-            onClick={() => setPhaseHint(true)}
-            className="text-text-secondary hover:text-text-primary mr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-full"
+            onClick={() => setFeatureHint(true)}
+            className="text-text-secondary hover:text-text-primary mr-2 mb-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-full shrink-0"
           >
             <Smile className="h-5 w-5" />
           </button>
 
-          <input
-            type="text"
+          <textarea
+            ref={textareaRef}
+            rows={1}
             value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              if (phaseHint) setPhaseHint(false);
-            }}
+            onChange={(e) => handleDraftChange(e.target.value)}
+            onKeyDown={handleKeyDown}
             placeholder="Signal message"
             aria-label="Message input"
-            className="flex-1 bg-transparent text-sm text-text-primary placeholder:text-text-secondary focus:outline-none"
+            className="flex-1 resize-none bg-transparent text-sm text-text-primary placeholder:text-text-secondary focus:outline-none max-h-28 leading-5"
           />
         </div>
 
@@ -59,7 +148,7 @@ export function Composer() {
           <button
             type="submit"
             aria-label="Send message"
-            title="Send message (Phase 4)"
+            title="Send message"
             className="h-9 w-9 rounded-full bg-accent text-white flex items-center justify-center hover:bg-[var(--color-accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
           >
             <SendHorizontal className="h-4 w-4" />
@@ -69,7 +158,7 @@ export function Composer() {
             type="button"
             aria-label="Voice message"
             title="Voice message"
-            onClick={() => setPhaseHint(true)}
+            onClick={() => setFeatureHint(true)}
             className="h-9 w-9 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
           >
             <Mic className="h-5 w-5" />

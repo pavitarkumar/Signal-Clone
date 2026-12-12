@@ -3,20 +3,23 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { MessageBubble } from "@/components/chat/MessageBubble";
+import { TypingIndicator } from "@/components/chat/TypingIndicator";
 import { formatDateSeparator, getDateKey } from "@/lib/format";
-import type { MessageData } from "@/types/chat";
+import type { MessageData, TypingUserInfo } from "@/types/chat";
 
 interface MessageListProps {
   conversationId: number;
   currentUserId: number;
   isGroup: boolean;
   items: MessageData[];
+  typingUsers: TypingUserInfo[];
   hasMore: boolean;
   loadingInitial: boolean;
   loadingMore: boolean;
   error: string | null;
   onLoadOlder: () => void;
-  onRetry: () => void;
+  onRetryLoad: () => void;
+  onRetrySend: (clientId: string) => void;
 }
 
 export function MessageList({
@@ -24,42 +27,58 @@ export function MessageList({
   currentUserId,
   isGroup,
   items,
+  typingUsers,
   hasMore,
   loadingInitial,
   loadingMore,
   error,
   onLoadOlder,
-  onRetry,
+  onRetryLoad,
+  onRetrySend,
 }: MessageListProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastConvRef = useRef<number | null>(null);
   const initialAnchoredRef = useRef(false);
+  const isNearBottomRef = useRef(true);
+  const lastTailKeyRef = useRef<string | null>(null);
   const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
 
   if (lastConvRef.current !== conversationId) {
     lastConvRef.current = conversationId;
     initialAnchoredRef.current = false;
+    isNearBottomRef.current = true;
+    lastTailKeyRef.current = null;
     prependAnchorRef.current = null;
   }
 
-  // Keep scroll position stable when older messages prepend, and start at bottom on initial load
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el || items.length === 0) return;
 
     if (prependAnchorRef.current) {
       const { scrollHeight, scrollTop } = prependAnchorRef.current;
-      const delta = el.scrollHeight - scrollHeight;
-      el.scrollTop = scrollTop + delta;
+      el.scrollTop = scrollTop + (el.scrollHeight - scrollHeight);
       prependAnchorRef.current = null;
       return;
     }
 
+    const tailMsg = items[items.length - 1];
+    const tailKey = `${tailMsg.client_id}:${tailMsg.id}`;
+
     if (!initialAnchoredRef.current) {
       el.scrollTop = el.scrollHeight;
       initialAnchoredRef.current = true;
+      lastTailKeyRef.current = tailKey;
+      return;
     }
-  }, [conversationId, items]);
+
+    if (lastTailKeyRef.current !== tailKey) {
+      lastTailKeyRef.current = tailKey;
+      if (isNearBottomRef.current || tailMsg.sender_id === currentUserId) {
+        el.scrollTop = el.scrollHeight;
+      }
+    }
+  }, [conversationId, items, currentUserId, typingUsers.length]);
 
   function triggerLoadOlder() {
     const el = containerRef.current;
@@ -74,6 +93,8 @@ export function MessageList({
   function handleScroll() {
     const el = containerRef.current;
     if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distanceFromBottom < 110;
     if (el.scrollTop < 72 && hasMore && !loadingMore && !loadingInitial) {
       triggerLoadOlder();
     }
@@ -93,7 +114,7 @@ export function MessageList({
         <p className="text-sm text-red-600">{error}</p>
         <button
           type="button"
-          onClick={onRetry}
+          onClick={onRetryLoad}
           className="text-xs font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded px-2 py-1"
         >
           Try again
@@ -107,7 +128,7 @@ export function MessageList({
       <div className="flex-1 flex flex-col items-center justify-center bg-bg-window px-6 text-center space-y-1">
         <p className="text-sm font-medium text-text-primary">No messages here yet</p>
         <p className="text-xs text-text-secondary">
-          Messages in this conversation will appear here.
+          Send a message below to start the conversation.
         </p>
       </div>
     );
@@ -153,7 +174,7 @@ export function MessageList({
           !next || next.sender_id !== msg.sender_id || currDateKey !== nextDateKey;
 
         return (
-          <Fragment key={msg.id}>
+          <Fragment key={msg.client_id || msg.id}>
             {showDateSeparator && (
               <div className="flex justify-center my-3">
                 <span className="rounded-full bg-bg-sidebar px-3 py-1 text-[11px] font-medium text-text-secondary">
@@ -168,10 +189,13 @@ export function MessageList({
               isGroup={isGroup}
               isFirstInGroup={isFirstInGroup}
               isLastInGroup={isLastInGroup}
+              onRetry={onRetrySend}
             />
           </Fragment>
         );
       })}
+
+      <TypingIndicator typingUsers={typingUsers} />
     </div>
   );
 }
