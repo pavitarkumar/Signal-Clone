@@ -1,7 +1,9 @@
 "use client";
 
-import { Layers, LogOut, Menu, MessageCircle, Phone, Settings } from "lucide-react";
+import { Layers, LogOut, MessageCircle, Moon, Phone, Settings, Sun } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { RelayLogo } from "@/components/ui/RelayLogo";
+import { useSettingsStore } from "@/store/settings";
 import type { User } from "@/types/auth";
 
 export type NavTab = "chats" | "calls" | "stories" | "settings";
@@ -21,6 +23,9 @@ export function NavRail({
   onSelectTab,
   onLogout,
 }: NavRailProps) {
+  const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
+  const toggleTheme = useSettingsStore((s) => s.toggleTheme);
+
   const navItems: Array<{ id: NavTab; label: string; badge?: number }> = [
     { id: "chats", label: "Chats", badge: unreadChatsCount },
     { id: "calls", label: "Calls" },
@@ -47,12 +52,12 @@ export function NavRail({
         <div className="flex flex-col items-center gap-2 w-full">
           <button
             type="button"
-            aria-label="Menu"
-            title="Menu"
+            aria-label="Relay Home"
+            title="Relay"
             onClick={() => onSelectTab("chats")}
-            className="h-10 w-10 rounded-xl flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-10 w-10 rounded-xl flex items-center justify-center hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <Menu className="h-5 w-5" />
+            <RelayLogo size="sm" />
           </button>
 
           {navItems.map((item) => {
@@ -82,7 +87,17 @@ export function NavRail({
           })}
         </div>
 
-        <div className="flex flex-col items-center gap-3 w-full">
+        <div className="flex flex-col items-center gap-2.5 w-full">
+          <button
+            type="button"
+            aria-label={effectiveTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={effectiveTheme === "dark" ? "Light mode" : "Dark mode"}
+            onClick={() => toggleTheme()}
+            className="h-9 w-12 rounded-xl flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {effectiveTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
           <button
             type="button"
             aria-label="Settings"
@@ -138,7 +153,7 @@ export function NavRail({
             >
               <span
                 className={`relative px-5 py-1 rounded-full transition-colors ${
-                  active ? "bg-[#DCE3F9] text-text-primary" : "text-text-secondary"
+                  active ? "bg-[var(--color-accent-soft)] text-text-primary" : "text-text-secondary"
                 }`}
               >
                 {renderIcon(item.id, active)}

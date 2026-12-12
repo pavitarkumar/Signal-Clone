@@ -37,6 +37,19 @@ export interface GroupMemberData {
   joined_at: string;
 }
 
+export interface ContactItem {
+  user_id: number;
+  display_name: string;
+  nickname: string | null;
+  username: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  about: string | null;
+  is_online: boolean;
+  last_seen_at: string | null;
+  created_at: string;
+}
+
 export interface ReactionSummary {
   emoji: string;
   count: number;

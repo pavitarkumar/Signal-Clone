@@ -1,49 +1,75 @@
 "use client";
 
-import { LogOut, MoreHorizontal, MoreVertical, Pencil, Search, SquarePen, Users } from "lucide-react";
+import { useState } from "react";
+import { LogOut, Moon, MoreHorizontal, MoreVertical, Pencil, RefreshCw, Search, Settings, SquarePen, Sun, Users } from "lucide-react";
 import { ConversationItem } from "@/components/chat-list/ConversationItem";
 import { SearchBar } from "@/components/chat-list/SearchBar";
 import { Avatar } from "@/components/ui/Avatar";
+import { RelayLogo } from "@/components/ui/RelayLogo";
+import { useSettingsStore } from "@/store/settings";
 import type { User } from "@/types/auth";
-import type { ConversationItemData } from "@/types/chat";
+import type { ContactItem, ConversationItemData } from "@/types/chat";
 
 interface SidebarProps {
   user: User;
   conversations: ConversationItemData[];
+  contacts: ContactItem[];
   selectedId: number | null;
   searchQuery: string;
   unreadOnly: boolean;
   loading: boolean;
   error: string | null;
   onSelectConversation: (id: number) => void;
+  onStartDirectChat: (userId: number) => void;
   onSearchChange: (q: string) => void;
   onToggleUnread: () => void;
   onRetry: () => void;
   onLogout: () => void;
   onNewGroup: () => void;
+  onOpenContacts: () => void;
+  onOpenSettings: () => void;
 }
 
 export function Sidebar({
   user,
   conversations,
+  contacts,
   selectedId,
   searchQuery,
   unreadOnly,
   loading,
   error,
   onSelectConversation,
+  onStartDirectChat,
   onSearchChange,
   onToggleUnread,
   onRetry,
   onLogout,
   onNewGroup,
+  onOpenContacts,
+  onOpenSettings,
 }: SidebarProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
+  const toggleTheme = useSettingsStore((s) => s.toggleTheme);
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filtered = conversations.filter((conv) => {
     if (unreadOnly && conv.unread_count === 0) return false;
     if (!normalizedQuery) return true;
-    return conv.title.toLowerCase().includes(normalizedQuery);
+    const titleMatch = conv.title.toLowerCase().includes(normalizedQuery);
+    const bodyMatch = (conv.last_message?.body ?? "").toLowerCase().includes(normalizedQuery);
+    return titleMatch || bodyMatch;
   });
+
+  const matchingContacts =
+    normalizedQuery.length > 0 && !unreadOnly
+      ? contacts.filter((c) =>
+          [c.nickname, c.display_name, c.username, c.phone]
+            .filter(Boolean)
+            .some((v) => String(v).toLowerCase().includes(normalizedQuery))
+        )
+      : [];
 
   return (
     <section
@@ -53,7 +79,7 @@ export function Sidebar({
       {/* Desktop Header */}
       <header className="hidden md:flex items-center justify-between px-4 pt-3.5 pb-2.5 shrink-0">
         <h1 className="text-[20px] font-bold text-text-primary tracking-tight">Chats</h1>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 relative">
           <button
             type="button"
             aria-label="New group"
@@ -66,8 +92,8 @@ export function Sidebar({
           <button
             type="button"
             aria-label="New message"
-            title="New group"
-            onClick={onNewGroup}
+            title="New message or contact"
+            onClick={onOpenContacts}
             className="h-8 w-8 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <SquarePen className="h-[18px] w-[18px]" />
@@ -76,21 +102,71 @@ export function Sidebar({
             type="button"
             aria-label="Chat list options"
             title="More options"
-            onClick={onRetry}
+            onClick={() => setMenuOpen((v) => !v)}
             className="h-8 w-8 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <MoreHorizontal className="h-[18px] w-[18px]" />
           </button>
+
+          {menuOpen && (
+            <div className="absolute right-0 top-9 w-44 rounded-xl border border-divider bg-bg-window shadow-lg py-1 z-30">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenContacts();
+                }}
+                className="w-full px-3 py-2 text-left text-xs text-text-primary hover:bg-bg-hover"
+              >
+                Contacts &amp; add person
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenSettings();
+                }}
+                className="w-full px-3 py-2 text-left text-xs text-text-primary hover:bg-bg-hover"
+              >
+                Settings
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onRetry();
+                }}
+                className="w-full px-3 py-2 text-left text-xs text-text-primary hover:bg-bg-hover flex items-center gap-2"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Refresh list</span>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
-      {/* Mobile <768px Top Bar matching phone inside app ui */}
+      {/* Mobile <768px Top Bar */}
       <header className="md:hidden flex items-center justify-between px-4 h-14 shrink-0">
-        <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          aria-label="Open settings"
+          className="flex items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
           <Avatar name={user.display_name || "Me"} src={user.avatar_url} size="sm" />
-          <span className="text-xl font-medium text-text-primary">Signal</span>
-        </div>
-        <div className="flex items-center gap-1">
+          <RelayLogo size="xs" />
+          <span className="text-lg font-semibold text-text-primary">Relay</span>
+        </button>
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            aria-label={effectiveTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            onClick={() => toggleTheme()}
+            className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {effectiveTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
           <button
             type="button"
             aria-label="Search chats"
@@ -101,8 +177,15 @@ export function Sidebar({
           </button>
           <button
             type="button"
+            aria-label="Settings"
+            onClick={onOpenSettings}
+            className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
             aria-label="Log out"
-            title="Log out"
             onClick={onLogout}
             className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
@@ -110,8 +193,8 @@ export function Sidebar({
           </button>
           <button
             type="button"
-            aria-label="More options"
-            onClick={onRetry}
+            aria-label="New group"
+            onClick={onNewGroup}
             className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <MoreVertical className="h-5 w-5" />
@@ -126,7 +209,7 @@ export function Sidebar({
         onToggleUnread={onToggleUnread}
       />
 
-      {/* Scrollable Chat List */}
+      {/* Scrollable Chat & Contact Search List */}
       <div className="flex-1 overflow-y-auto pb-20 md:pb-3 space-y-0.5">
         {loading && conversations.length === 0 ? (
           <div className="px-4 py-3 space-y-3" aria-label="Loading conversations">
@@ -141,46 +224,78 @@ export function Sidebar({
             ))}
           </div>
         ) : error ? (
-          <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-700 space-y-2">
+          <div className="m-4 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3.5 text-xs text-[var(--color-danger-text)] space-y-2">
             <p>{error}</p>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-            >
+            <button type="button" onClick={onRetry} className="font-semibold text-accent hover:underline">
               Retry
             </button>
           </div>
-        ) : filtered.length === 0 ? (
-          <div className="px-6 py-16 text-center space-y-1">
+        ) : filtered.length === 0 && matchingContacts.length === 0 ? (
+          <div className="px-6 py-16 text-center space-y-2">
             <p className="text-sm font-medium text-text-primary">
-              {conversations.length === 0 ? "No chats yet." : "No matching chats"}
+              {conversations.length === 0 ? "No chats yet." : "No matching chats or contacts"}
             </p>
             <p className="text-xs text-text-secondary">
               {conversations.length === 0
                 ? "Get started by messaging a friend."
-                : "Try clearing your search or unread filter."}
+                : "Try searching another name or open Contacts to add someone."}
             </p>
+            <button
+              type="button"
+              onClick={onOpenContacts}
+              className="mt-2 inline-flex items-center rounded-full bg-accent px-4 py-1.5 text-xs font-medium text-white hover:bg-[var(--color-accent-hover)]"
+            >
+              Find contacts
+            </button>
           </div>
         ) : (
-          filtered.map((conv) => (
-            <ConversationItem
-              key={conv.id}
-              conversation={conv}
-              currentUserId={user.id}
-              selected={conv.id === selectedId}
-              onSelect={onSelectConversation}
-            />
-          ))
+          <>
+            {filtered.map((conv) => (
+              <ConversationItem
+                key={conv.id}
+                conversation={conv}
+                currentUserId={user.id}
+                selected={conv.id === selectedId}
+                onSelect={onSelectConversation}
+              />
+            ))}
+
+            {matchingContacts.length > 0 && (
+              <div className="pt-2">
+                <p className="px-4 py-1 text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
+                  Contacts
+                </p>
+                {matchingContacts.map((c) => {
+                  const label = c.nickname || c.display_name || c.username || c.phone || "Contact";
+                  return (
+                    <button
+                      key={`search-c-${c.user_id}`}
+                      type="button"
+                      onClick={() => onStartDirectChat(c.user_id)}
+                      className="w-[calc(100%-16px)] mx-2 px-2.5 py-2 rounded-xl flex items-center gap-3 text-left hover:bg-bg-hover"
+                    >
+                      <Avatar name={label} src={c.avatar_url} size="md" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-text-primary truncate">{label}</p>
+                        <p className="text-xs text-text-secondary truncate">
+                          {c.username ? `@${c.username}` : c.phone}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
 
-      {/* Mobile Floating Compose Button matching phone inside app ui */}
+      {/* Mobile Floating Compose Button */}
       <button
         type="button"
-        aria-label="New group"
-        onClick={onNewGroup}
-        className="md:hidden fixed right-4 bottom-20 h-14 w-14 rounded-2xl bg-[#DCE3F9] text-text-primary shadow-md flex items-center justify-center hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent z-10"
+        aria-label="New message"
+        onClick={onOpenContacts}
+        className="md:hidden fixed right-4 bottom-20 h-14 w-14 rounded-2xl bg-[var(--color-fab-bg)] text-[var(--color-fab-text)] shadow-md flex items-center justify-center hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent z-10"
       >
         <Pencil className="h-5 w-5" />
       </button>

@@ -111,7 +111,7 @@ export function NewGroupModal({ open, onClose, onCreated }: NewGroupModalProps) 
               {selected.map((u) => (
                 <span
                   key={u.id}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-1 text-xs font-medium text-text-primary"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-accent-soft)] border border-accent/30 px-2.5 py-1 text-xs font-medium text-text-primary"
                 >
                   <span>{u.display_name || u.username || u.phone}</span>
                   <button

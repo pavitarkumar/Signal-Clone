@@ -1,20 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Layers, Loader2, Lock, LogOut, Phone, Settings, WifiOff } from "lucide-react";
+import { Loader2, WifiOff } from "lucide-react";
+import { ContactsModal } from "@/components/chat-list/ContactsModal";
 import { NewGroupModal } from "@/components/group/NewGroupModal";
 import { ChatPane } from "@/components/layout/ChatPane";
+import { ComingSoonView } from "@/components/layout/ComingSoonView";
 import { NavRail, type NavTab } from "@/components/layout/NavRail";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
+import { SettingsView } from "@/components/settings/SettingsView";
+import { showToast } from "@/components/ui/Toast";
 import { useSocket } from "@/hooks/useSocket";
+import { chatApi, contactsApi } from "@/lib/api";
 import { signalSocket } from "@/lib/socket";
 import { useAuthStore } from "@/store/auth";
 import { useConversationsStore } from "@/store/conversations";
 import { useMessagesStore } from "@/store/messages";
+import { useSettingsStore } from "@/store/settings";
+import type { ContactItem, ConversationItemData } from "@/types/chat";
 
 export default function ChatsPage() {
   const router = useRouter();
@@ -46,10 +50,21 @@ export default function ChatsPage() {
   } = useMessagesStore();
 
   const [activeTab, setActiveTab] = useState<NavTab>("chats");
+  const [contacts, setContacts] = useState<ContactItem[]>([]);
+  const [contactsModalOpen, setContactsModalOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [showGroupInfo, setShowGroupInfo] = useState(false);
 
   const socketStatus = useSocket(token, user && !isNewUser ? user.id : null);
+
+  const loadContacts = useCallback(async () => {
+    try {
+      const list = await contactsApi.getContacts();
+      setContacts(list);
+    } catch {
+      // non-fatal sidebar contact list fetch
+    }
+  }, []);
 
   useEffect(() => {
     void hydrate();
@@ -66,7 +81,8 @@ export default function ChatsPage() {
       return;
     }
     void fetchConversations();
-  }, [hydrated, user, isNewUser, router, fetchConversations]);
+    void loadContacts();
+  }, [hydrated, user, isNewUser, router, fetchConversations, loadContacts]);
 
   useEffect(() => {
     setShowGroupInfo(false);
@@ -76,14 +92,30 @@ export default function ChatsPage() {
   }, [selectedId, loadInitial]);
 
   const handleTypingStart = useCallback(() => {
-    if (selectedId === null) return;
+    if (selectedId === null || !useSettingsStore.getState().typingIndicators) return;
     signalSocket.send("typing.start", { conversation_id: selectedId });
   }, [selectedId]);
 
   const handleTypingStop = useCallback(() => {
-    if (selectedId === null) return;
+    if (selectedId === null || !useSettingsStore.getState().typingIndicators) return;
     signalSocket.send("typing.stop", { conversation_id: selectedId });
   }, [selectedId]);
+
+  function openConversation(conv: ConversationItemData) {
+    setActiveTab("chats");
+    upsertConversation(conv);
+    selectConversation(conv.id);
+    void loadInitial(conv.id, true);
+  }
+
+  async function handleStartDirectChat(userId: number) {
+    try {
+      const conv = await chatApi.openDirectConversation(userId);
+      openConversation(conv);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not open chat", "error");
+    }
+  }
 
   async function handleLogout() {
     signalSocket.disconnect();
@@ -111,20 +143,27 @@ export default function ChatsPage() {
       {socketStatus === "disconnected" && (
         <div
           role="status"
-          className="fixed bottom-20 md:bottom-4 left-1/2 -translate-x-1/2 z-50 rounded-full bg-amber-600 text-white text-xs px-3.5 py-1.5 shadow-md flex items-center gap-1.5"
+          className="fixed bottom-20 md:bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-amber-600 text-white text-xs px-3.5 py-1.5 shadow-md flex items-center gap-1.5"
         >
           <WifiOff className="h-3.5 w-3.5" />
           <span>Disconnected — reconnecting...</span>
         </div>
       )}
 
+      <ContactsModal
+        open={contactsModalOpen}
+        onClose={() => setContactsModalOpen(false)}
+        onOpenNewGroup={() => setNewGroupOpen(true)}
+        onConversationOpened={openConversation}
+        onContactsChanged={() => void loadContacts()}
+      />
+
       <NewGroupModal
         open={newGroupOpen}
         onClose={() => setNewGroupOpen(false)}
         onCreated={(conv) => {
-          upsertConversation(conv);
-          selectConversation(conv.id);
-          void loadInitial(conv.id, true);
+          openConversation(conv);
+          showToast(`Created group "${conv.title}"`, "success");
         }}
       />
 
@@ -146,17 +185,21 @@ export default function ChatsPage() {
               <Sidebar
                 user={user}
                 conversations={conversations}
+                contacts={contacts}
                 selectedId={selectedId}
                 searchQuery={searchQuery}
                 unreadOnly={unreadOnly}
                 loading={convLoading}
                 error={convError}
                 onSelectConversation={(id) => selectConversation(id)}
+                onStartDirectChat={(userId) => void handleStartDirectChat(userId)}
                 onSearchChange={setSearchQuery}
                 onToggleUnread={toggleUnreadOnly}
                 onRetry={() => void fetchConversations()}
                 onLogout={handleLogout}
                 onNewGroup={() => setNewGroupOpen(true)}
+                onOpenContacts={() => setContactsModalOpen(true)}
+                onOpenSettings={() => setActiveTab("settings")}
               />
             </div>
 
@@ -194,63 +237,14 @@ export default function ChatsPage() {
               />
             </div>
           </>
+        ) : activeTab === "settings" ? (
+          <SettingsView
+            user={user}
+            onLogout={handleLogout}
+            onBackToChats={() => setActiveTab("chats")}
+          />
         ) : (
-          <section className="md:col-span-2 flex flex-col items-center justify-center h-full bg-bg-window px-6 pb-16 md:pb-0 text-center">
-            <div className="max-w-sm w-full space-y-4">
-              <div className="h-12 w-12 rounded-2xl bg-bg-sidebar border border-divider mx-auto flex items-center justify-center text-accent">
-                {activeTab === "calls" ? (
-                  <Phone className="h-6 w-6" />
-                ) : activeTab === "stories" ? (
-                  <Layers className="h-6 w-6" />
-                ) : (
-                  <Settings className="h-6 w-6" />
-                )}
-              </div>
-
-              {activeTab === "settings" ? (
-                <div className="space-y-4">
-                  <div className="flex flex-col items-center gap-2">
-                    <Avatar name={user.display_name} src={user.avatar_url} size="lg" />
-                    <h2 className="text-lg font-semibold text-text-primary">{user.display_name}</h2>
-                    <p className="text-xs text-text-secondary">
-                      {user.username ? `@${user.username}` : user.phone}
-                    </p>
-                  </div>
-                  <p className="text-xs text-text-secondary">
-                    Full Settings (Privacy, Notifications, Appearance) will be built in Phase 6.
-                  </p>
-                  <div className="flex items-center justify-center gap-2">
-                    <Link
-                      href="/profile"
-                      className="rounded-full bg-bg-input px-4 py-2 text-xs font-medium text-text-primary hover:bg-bg-hover border border-divider"
-                    >
-                      Edit profile
-                    </Link>
-                    <Button variant="secondary" pill onClick={handleLogout} className="text-xs py-2 px-4">
-                      <LogOut className="h-3.5 w-3.5" />
-                      <span>Logout</span>
-                    </Button>
-                  </div>
-                  <p className="inline-flex items-center gap-1.5 text-xs text-text-secondary">
-                    <Lock className="h-3.5 w-3.5 text-accent" />
-                    <span>Encryption is simulated</span>
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <h2 className="text-lg font-semibold text-text-primary capitalize">
-                    {activeTab} — Coming Soon
-                  </h2>
-                  <p className="text-xs text-text-secondary">
-                    This section is planned as a Coming Soon placeholder in Phase 6.
-                  </p>
-                  <Button pill onClick={() => setActiveTab("chats")} className="text-xs py-2 px-5">
-                    Back to Chats
-                  </Button>
-                </>
-              )}
-            </div>
-          </section>
+          <ComingSoonView section={activeTab} onBackToChats={() => setActiveTab("chats")} />
         )}
       </div>
     </main>

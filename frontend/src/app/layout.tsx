@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import { ThemeSync } from "@/components/ui/ThemeSync";
+import { ToastContainer } from "@/components/ui/Toast";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Signal Clone",
-  description: "Signal Messenger functional clone (simulated encryption for demo)",
+  title: "Relay — Private Messaging Demo",
+  description: "Relay messaging web app (student demo inspired by Signal)",
 };
+
+const THEME_INIT_SCRIPT = `(function(){try{var r=localStorage.getItem('signal_clone_settings');var t=r?(JSON.parse(r).theme||'light'):'light';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.setAttribute('data-theme','dark');}else{document.documentElement.removeAttribute('data-theme');}}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -12,8 +16,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="font-sans antialiased">{children}</body>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="font-sans antialiased">
+        <ThemeSync />
+        {children}
+        <ToastContainer />
+      </body>
     </html>
   );
 }

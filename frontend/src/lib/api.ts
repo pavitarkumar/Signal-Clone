@@ -6,6 +6,7 @@ import type {
   User,
 } from "@/types/auth";
 import type {
+  ContactItem,
   ConversationItemData,
   CreateMessagePayload,
   GroupMemberData,
@@ -173,5 +174,17 @@ export const usersApi = {
     if (query.trim()) params.set("q", query.trim());
     const qs = params.toString();
     return apiFetch<User[]>(`/users/search${qs ? `?${qs}` : ""}`);
+  },
+};
+
+export const contactsApi = {
+  getContacts() {
+    return apiFetch<ContactItem[]>("/contacts");
+  },
+  addContact(payload: { user_id?: number; identifier?: string; nickname?: string | null }) {
+    return apiFetch<ContactItem>("/contacts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 };

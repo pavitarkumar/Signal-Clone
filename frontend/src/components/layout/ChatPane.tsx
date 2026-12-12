@@ -1,10 +1,11 @@
 "use client";
 
-import { Lock, MessageSquare } from "lucide-react";
+import { Lock } from "lucide-react";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { Composer } from "@/components/chat/Composer";
 import { MessageList } from "@/components/chat/MessageList";
 import { GroupInfoPanel } from "@/components/group/GroupInfoPanel";
+import { RelayLogo } from "@/components/ui/RelayLogo";
 import type { ConversationMessagesBucket } from "@/store/messages";
 import type { ConversationItemData, TypingUserInfo } from "@/types/chat";
 
@@ -49,14 +50,12 @@ export function ChatPane({
         aria-label="Chat workspace"
         className="hidden md:flex flex-col items-center justify-center h-full bg-bg-window px-8 text-center"
       >
-        <div className="h-14 w-14 rounded-2xl bg-bg-sidebar border border-divider flex items-center justify-center text-accent mb-4">
-          <MessageSquare className="h-7 w-7" />
-        </div>
+        <RelayLogo size="lg" className="mb-4" />
         <h2 className="text-base font-semibold text-text-primary">
           Select a chat to start messaging
         </h2>
         <p className="text-xs text-text-secondary mt-1 max-w-xs">
-          Pick a conversation from the sidebar or start a new group.
+          Pick a conversation in Relay from the sidebar or start a new group.
         </p>
         <p className="inline-flex items-center gap-1.5 text-xs text-text-secondary mt-6">
           <Lock className="h-3.5 w-3.5 text-accent" />

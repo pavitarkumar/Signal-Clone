@@ -88,7 +88,7 @@ export default function LoginPage() {
           <ArrowLeft className="h-4 w-4" />
           <span>Back</span>
         </Link>
-        <span className="text-xs font-medium text-accent bg-blue-50 px-2.5 py-1 rounded-full">
+        <span className="text-xs font-medium text-accent bg-[var(--color-accent-soft)] px-2.5 py-1 rounded-full">
           Demo OTP: 123456
         </span>
       </div>
@@ -162,7 +162,7 @@ export default function LoginPage() {
             className={
               hasInput
                 ? "px-6"
-                : "!bg-[#DCE4F9] !text-text-primary hover:!bg-[#cedaf7] px-6"
+                : "!bg-[var(--color-accent-soft)] !text-text-primary hover:brightness-95 px-6"
             }
           >
             Next

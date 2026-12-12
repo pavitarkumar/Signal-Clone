@@ -174,7 +174,7 @@ export function GroupInfoPanel({
         )}
 
         {error && (
-          <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+          <p className="text-xs text-[var(--color-danger-text)] bg-[var(--color-danger-bg)] border border-[var(--color-danger-border)] rounded-xl px-3 py-2">
             {error}
           </p>
         )}
@@ -206,7 +206,7 @@ export function GroupInfoPanel({
                             {isSelf ? " (You)" : ""}
                           </span>
                           {m.role === "admin" && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 text-accent px-2 py-0.5 text-[10px] font-semibold shrink-0">
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--color-accent-soft)] text-accent px-2 py-0.5 text-[10px] font-semibold shrink-0">
                               <Shield className="h-2.5 w-2.5" />
                               Admin
                             </span>
@@ -223,7 +223,7 @@ export function GroupInfoPanel({
                         type="button"
                         onClick={() => setRemoveTarget(m)}
                         aria-label={`Remove ${m.display_name}`}
-                        className="text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-50 px-2.5 py-1 rounded-full shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="text-xs font-medium text-[var(--color-danger-text)] hover:bg-[var(--color-danger-bg)] px-2.5 py-1 rounded-full shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         Remove
                       </button>
@@ -242,7 +242,7 @@ export function GroupInfoPanel({
             variant="secondary"
             pill
             onClick={() => setLeaveConfirmOpen(true)}
-            className="w-full !text-red-600 hover:!bg-red-50"
+            className="w-full !text-[var(--color-danger-text)] hover:!bg-[var(--color-danger-bg)]"
           >
             <LogOut className="h-4 w-4" />
             <span>Leave group</span>

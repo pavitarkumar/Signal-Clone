@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { signalSocket } from "@/lib/socket";
 import { useConversationsStore } from "@/store/conversations";
 import { useMessagesStore } from "@/store/messages";
+import { useSettingsStore } from "@/store/settings";
 
 export function useSocket(token: string | null, userId: number | null) {
   const [socketStatus, setSocketStatus] = useState<
@@ -44,10 +45,12 @@ export function useSocket(token: string | null, userId: number | null) {
             message_ids: [msg.id],
           });
           if (isOpenAndVisible) {
-            signalSocket.send("message.read", {
-              conversation_id: msg.conversation_id,
-              message_ids: [msg.id],
-            });
+            if (useSettingsStore.getState().readReceipts) {
+              signalSocket.send("message.read", {
+                conversation_id: msg.conversation_id,
+                message_ids: [msg.id],
+              });
+            }
             convStore.clearUnread(msg.conversation_id);
           }
         }
@@ -136,11 +139,13 @@ export function useSocket(token: string | null, userId: number | null) {
 
       if (incomingIds.length === 0) return;
       const latestIncoming = Math.max(...incomingIds);
-      signalSocket.send("message.read", {
-        conversation_id: selectedId,
-        message_ids: incomingIds,
-        up_to_id: latestIncoming,
-      });
+      if (useSettingsStore.getState().readReceipts) {
+        signalSocket.send("message.read", {
+          conversation_id: selectedId,
+          message_ids: incomingIds,
+          up_to_id: latestIncoming,
+        });
+      }
       useConversationsStore.getState().clearUnread(selectedId);
     };
 

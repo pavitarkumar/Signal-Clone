@@ -2,6 +2,7 @@
 
 import { ArrowLeft, MoreHorizontal, Search, Users, Video } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { showToast } from "@/components/ui/Toast";
 import { formatLastSeen } from "@/lib/format";
 import type { ConversationItemData, TypingUserInfo } from "@/types/chat";
 
@@ -84,6 +85,7 @@ export function ChatHeader({
           type="button"
           aria-label="Video call (Coming Soon)"
           title="Video call (Coming Soon)"
+          onClick={() => showToast("Calls — Coming Soon", "info")}
           className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Video className="h-5 w-5" />
@@ -92,6 +94,7 @@ export function ChatHeader({
           type="button"
           aria-label="Search in conversation"
           title="Search in conversation"
+          onClick={() => document.getElementById("sidebar-search-input")?.focus()}
           className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Search className="h-5 w-5" />
@@ -100,6 +103,13 @@ export function ChatHeader({
           type="button"
           aria-label="Conversation options"
           title="Conversation options"
+          onClick={() => {
+            if (conversation.type === "group" && onToggleGroupInfo) {
+              onToggleGroupInfo();
+            } else {
+              showToast(`Chatting with ${conversation.title} (simulated encryption)`, "info");
+            }
+          }}
           className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <MoreHorizontal className="h-5 w-5" />

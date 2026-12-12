@@ -17,10 +17,10 @@ Status legend:
 | Phase 3 | Three-column layout with real data from the API | 4 | 4 | 100% |
 | Phase 4 | Real-time direct messaging, receipts, typing, presence | 5 | 5 | 100% |
 | Phase 5 | Groups and admin controls | 3 | 3 | 100% |
-| Phase 6 | Search, contacts, settings, toasts | 0 | 4 | 0% |
+| Phase 6 | Search, contacts, settings, toasts | 1 | 4 | 25% |
 | Phase 7 | Bonus: reply, reactions, attachments, disappearing messages, dark mode, shortcuts | 0 | 5 | 0% |
 | Phase 8 | Tests, README, deployment | 0 | 4 | 0% |
-| **Total** | **All Phases** | **22** | **35** | **63%** |
+| **Total** | **All Phases** | **23** | **35** | **66%** |
 
 ---
 
@@ -57,10 +57,10 @@ Status legend:
 - [x] **P5.3** Test group creation, multi-recipient delivery/read aggregation, admin-only permissions, and verification that removed members stop receiving new messages.
 
 ## Phase 6: Search, contacts, settings, toasts
-- [ ] **P6.1** Implement backend contacts & user search endpoints (`GET /contacts`, `POST /contacts`, `GET /users/search?q=`).
-- [ ] **P6.2** Implement frontend `SearchBar` filtering, contact discovery/add flow, new direct chat creation, and `Toast` notifications (`src/components/ui/Toast`).
-- [ ] **P6.3** Build placeholder sections (`Calls`, `Stories`, `Linked devices` -> "Coming Soon") and `Settings` panels (`Privacy`, `Notifications`, `Appearance`, simulated-encryption disclosure).
-- [ ] **P6.4** Test contacts, search, settings persistence, placeholders, and toast feedback.
+- [x] **P6.1** Implement backend contacts & user search endpoints (`GET /contacts`, `POST /contacts`, `GET /users/search?q=`).
+- [~] **P6.2** Implement frontend `SearchBar` filtering, contact discovery/add flow, new direct chat creation, and `Toast` notifications (`src/components/ui/Toast`).
+- [~] **P6.3** Build placeholder sections (`Calls`, `Stories`, `Linked devices` -> "Coming Soon") and `Settings` panels (`Privacy`, `Notifications`, `Appearance`, simulated-encryption disclosure).
+- [~] **P6.4** Test contacts, search, settings persistence, placeholders, and toast feedback (API/build verified; browser click verification pending).
 
 ## Phase 7: Bonus: reply, reactions, attachments, disappearing messages, dark mode, shortcuts
 - [ ] **P7.1** Implement message replies (`reply_to_id`) and emoji reactions (`reactions` table + API/WS sync + UI).
@@ -106,6 +106,7 @@ Status legend:
 - Use CSS custom properties (variables) from Phase 1 so light theme is default and Phase 7 dark mode requires zero refactor.
 - Keep route handlers thin and isolate business logic inside `backend/app/services/`.
 - **Groups & Permissions (Phase 5)**: Separate history-read checks (`ensure_member_history_access`, enforcing `joined_at <= created_at <= left_at`) from active-member write/WS checks (`ensure_active_member`, `left_at IS NULL`) and admin checks (`ensure_group_admin`, `role == "admin"`). Added `GET /users/search?q=` early so `NewGroupModal` and `GroupInfoPanel` search real database users.
+- **Branding & Theme (`Relay`)**: Rebranded visible app UI to **Relay** using `RelayLogo` (`public/relay-logo-light.jpg` and `public/relay-logo-dark.jpg`), zero-FOUC theme initialization in `layout.tsx`, CSS custom properties (`light` / `dark` / `system`) in `globals.css` + `store/settings.ts`, and quick theme toggle buttons in `NavRail` and mobile `Sidebar`.
 
 ## Next task
-- Begin **Phase 6 (`P6.1` to `P6.4`)**: Search, contacts, settings, and toasts (`GET /contacts`, `POST /contacts`, `Coming Soon` placeholders, `Settings` panels).
+- Push/deploy or complete live browser check of **Phase 6** (`P6.2`–`P6.4`), then continue **Phase 7** (`P7.1`–`P7.5`: reply, reactions, attachments, disappearing messages, shortcuts).

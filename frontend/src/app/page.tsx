@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MessageCircle, ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
+import { RelayLogo } from "@/components/ui/RelayLogo";
 import { useAuthStore } from "@/store/auth";
 
 const DEMO_ACCOUNTS = [
@@ -49,19 +50,17 @@ export default function WelcomePage() {
   return (
     <AuthCard>
       <div className="flex flex-col items-center text-center space-y-4">
-        <div className="h-16 w-16 rounded-2xl bg-accent text-white flex items-center justify-center shadow-sm">
-          <MessageCircle className="h-8 w-8" />
-        </div>
+        <RelayLogo size="xl" />
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold text-text-primary">Signal Clone</h1>
+          <h1 className="text-2xl font-semibold text-text-primary">Relay</h1>
           <p className="text-sm text-text-secondary">
-            Fast, clean messaging built to match Signal Desktop and mobile.
+            Fast, private-style messaging built for desktop and mobile.
           </p>
         </div>
       </div>
 
       {error && (
-        <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+        <div className="mt-5 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3.5 py-2.5 text-xs text-[var(--color-danger-text)]">
           {error}
         </div>
       )}

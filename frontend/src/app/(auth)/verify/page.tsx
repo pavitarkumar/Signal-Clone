@@ -200,7 +200,7 @@ export default function VerifyPage() {
               onChange={(e) => handleDigitChange(idx, e.target.value)}
               onKeyDown={(e) => handleKeyDown(idx, e)}
               disabled={loading}
-              className="h-12 w-10 sm:w-11 rounded-lg bg-[#EAECEF] text-center text-lg font-medium text-text-primary border border-transparent focus:border-accent focus:bg-bg-window focus:outline-none transition-colors"
+              className="h-12 w-10 sm:w-11 rounded-lg bg-bg-input text-center text-lg font-medium text-text-primary border border-transparent focus:border-accent focus:bg-bg-window focus:outline-none transition-colors"
             />
             {idx === 2 && <span className="text-text-secondary font-medium">-</span>}
           </div>
@@ -223,9 +223,9 @@ export default function VerifyPage() {
           </Button>
         )}
 
-        {error && <p className="text-xs text-red-600 text-center">{error}</p>}
+        {error && <p className="text-xs text-[var(--color-danger-text)] text-center">{error}</p>}
         {resentNotice && !error && (
-          <p className="text-xs text-emerald-700 text-center">{resentNotice}</p>
+          <p className="text-xs text-emerald-500 text-center">{resentNotice}</p>
         )}
       </div>
 

@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401 - register ORM metadata
-from app.api.routes import auth, conversations, messages, uploads, users
+from app.api.routes import auth, contacts, conversations, messages, uploads, users
 from app.realtime import ws
 from app.core.config import settings
 from app.db.base import Base
@@ -38,6 +38,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(contacts.router)
 app.include_router(conversations.router)
 app.include_router(messages.router)
 app.include_router(uploads.router)
