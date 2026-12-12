@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -59,7 +60,7 @@ def test_openapi_schema_docs_metadata_tags_security_and_examples() -> None:
 
     # Safe examples only — verify no real phone numbers or sensitive keys appear in schema
     raw_spec = openapi_res.text
-    assert "9306604268" not in raw_spec
+    assert not re.search(r"\+91(?!9999900001)\d{10}", raw_spec)
     assert "AIzaSy" not in raw_spec
 
 
