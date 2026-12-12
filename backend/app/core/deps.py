@@ -16,11 +16,11 @@ def _as_utc(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
-def get_current_user(
+def get_current_session(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
-) -> User:
-    """Validate Bearer session token from Authorization header and return the active user."""
+) -> UserSession:
+    """Validate Bearer token and return the active Session row."""
     if not credentials or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -36,7 +36,14 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session expired or invalid",
         )
+    return session_row
 
+
+def get_current_user(
+    session_row: UserSession = Depends(get_current_session),
+    db: Session = Depends(get_db),
+) -> User:
+    """Return the authenticated User associated with the current session."""
     user = db.get(User, session_row.user_id)
     if not user:
         raise HTTPException(
