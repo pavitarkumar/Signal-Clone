@@ -1,9 +1,12 @@
 import logging
 from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.deps import get_current_user
+from app.db.session import get_db
 from app.models.user import User
+from app.realtime.group_calls import group_call_coordinator
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/calls", tags=["calls"])
@@ -27,3 +30,12 @@ def get_ice_servers(_current_user: User = Depends(get_current_user)) -> dict[str
 
     logger.info("ICE servers served (stun=%s, has_turn=%s)", bool(settings.stun_url_list), has_turn)
     return {"ice_servers": ice_servers, "has_turn": has_turn}
+
+
+@router.get("/group-active")
+def get_active_group_calls(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, list[dict]]:
+    """Return active group calls for groups the user currently belongs to."""
+    return {"active_calls": group_call_coordinator.get_active_calls_for_user(db, current_user.id)}

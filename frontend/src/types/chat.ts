@@ -130,6 +130,38 @@ export interface TypingUserInfo {
 export type CallType = "audio" | "video";
 export type CallStatus = "idle" | "outgoing" | "incoming" | "connecting" | "active";
 
+export interface GroupCallParticipantData {
+  user_id: number;
+  display_name: string;
+  avatar_url: string | null;
+  muted: boolean;
+  camera_off: boolean;
+  joined_seq: number;
+}
+
+export interface GroupCallStateData {
+  active: boolean;
+  call_id: string | null;
+  conversation_id: number;
+  call_type: CallType;
+  started_by: number;
+  started_by_name: string;
+  participant_count: number;
+  max_participants: number;
+  is_full: boolean;
+  participants: GroupCallParticipantData[];
+}
+
+export interface GroupCallRingData {
+  call_id: string;
+  conversation_id: number;
+  call_type: CallType;
+  caller_id: number;
+  caller_name: string;
+  caller_avatar_url: string | null;
+  group_title: string;
+}
+
 export interface IceServerConfig {
   urls: string | string[];
   username?: string;
@@ -268,6 +300,106 @@ export type WsServerEvent =
       data: {
         call_id?: string;
         conversation_id?: number;
+        detail: string;
+      };
+    }
+  | {
+      type: "gcall.state";
+      data: GroupCallStateData;
+    }
+  | {
+      type: "gcall.ring";
+      data: GroupCallRingData;
+    }
+  | {
+      type: "gcall.ring_dismissed";
+      data: { conversation_id: number };
+    }
+  | {
+      type: "gcall.joined";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        call_type: CallType;
+        group_title: string;
+        existing_peers: GroupCallParticipantData[];
+        participants: GroupCallParticipantData[];
+        max_participants: number;
+      };
+    }
+  | {
+      type: "gcall.peer_joined";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        participant: GroupCallParticipantData;
+        participants: GroupCallParticipantData[];
+      };
+    }
+  | {
+      type: "gcall.peer_left";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        user_id: number;
+        reason?: string;
+        participants: GroupCallParticipantData[];
+      };
+    }
+  | {
+      type: "gcall.media";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        user_id: number;
+        muted: boolean;
+        camera_off: boolean;
+      };
+    }
+  | {
+      type: "gcall.removed";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        reason?: string;
+      };
+    }
+  | {
+      type: "gcall.offer";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        from_user_id: number;
+        to_user_id: number;
+        sdp: RTCSessionDescriptionInit;
+      };
+    }
+  | {
+      type: "gcall.answer";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        from_user_id: number;
+        to_user_id: number;
+        sdp: RTCSessionDescriptionInit;
+      };
+    }
+  | {
+      type: "gcall.ice";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        from_user_id: number;
+        to_user_id: number;
+        candidate: RTCIceCandidateInit;
+      };
+    }
+  | {
+      type: "gcall.error";
+      data: {
+        call_id?: string;
+        conversation_id?: number;
+        reason?: string;
         detail: string;
       };
     };

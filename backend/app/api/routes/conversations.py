@@ -5,6 +5,7 @@ from app.core.deps import get_current_user
 from app.db.session import get_db
 from app.models.user import User
 from app.realtime.events import build_event
+from app.realtime.group_calls import group_call_coordinator
 from app.realtime.manager import manager
 from app.schemas.conversation import (
     AddMembersIn,
@@ -136,6 +137,7 @@ async def remove_member(
     # Notify remaining members and send final removal notice to target_user_id
     notify_ids = list(dict.fromkeys([*remaining_ids, user_id]))
     await _broadcast_group_state(db, conv, notify_ids, [sys_msg])
+    await group_call_coordinator.handle_member_removed(db, conversation_id, user_id)
     return hydrate_for_user(db, conv, current_user.id)
 
 

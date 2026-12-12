@@ -17,6 +17,7 @@ from app.realtime.events import (
     presence_event,
     typing_event,
 )
+from app.realtime.group_calls import group_call_coordinator
 from app.realtime.manager import manager
 from app.services.auth_service import AuthServiceError
 from app.services.conversation_service import (
@@ -45,6 +46,20 @@ CALL_EVENT_TYPES = frozenset(
         "call.busy",
     }
 )
+GROUP_CALL_EVENT_TYPES = frozenset(
+    {
+        "gcall.start",
+        "gcall.join",
+        "gcall.leave",
+        "gcall.decline",
+        "gcall.offer",
+        "gcall.answer",
+        "gcall.ice",
+        "gcall.media",
+    }
+)
+
+group_call_coordinator.set_direct_busy_checker(call_coordinator.is_user_busy)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -84,6 +99,10 @@ async def _handle_client_event(websocket: WebSocket, user: User, raw: dict) -> N
 
     if isinstance(event_type, str) and event_type in CALL_EVENT_TYPES and isinstance(data, dict):
         await call_coordinator.handle_event(websocket, user, event_type, data, _open_db)
+        return
+
+    if isinstance(event_type, str) and event_type in GROUP_CALL_EVENT_TYPES and isinstance(data, dict):
+        await group_call_coordinator.handle_event(websocket, user, event_type, data, _open_db)
         return
 
     conv_id = data.get("conversation_id") if isinstance(data, dict) else None
@@ -182,6 +201,10 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     with _open_db(websocket) as db:
         peer_ids = get_peer_user_ids_for_user(db, user.id) if tab_count == 1 else []
         pending_deliveries = mark_pending_delivered_on_connect(db, user.id)
+        active_group_calls = group_call_coordinator.get_active_calls_for_user(db, user.id)
+
+    for st in active_group_calls:
+        await websocket.send_json(build_event("gcall.state", st))
 
     if tab_count == 1 and peer_ids:
         await manager.send_to_users(peer_ids, presence_event(user.id, True, user.last_seen_at))
@@ -201,6 +224,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     finally:
         remaining = manager.disconnect(user.id, websocket)
         await call_coordinator.handle_socket_disconnect(user.id, websocket, remaining, _open_db)
+        await group_call_coordinator.handle_socket_disconnect(user.id, websocket, remaining, _open_db)
         if remaining == 0:
             now = utcnow()
             with _open_db(websocket) as db:

@@ -1,6 +1,7 @@
 "use client";
 
 import { Lock } from "lucide-react";
+import { GroupCallBanner } from "@/components/calls/GroupCallBanner";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { Composer } from "@/components/chat/Composer";
 import { MessageList } from "@/components/chat/MessageList";
@@ -8,7 +9,9 @@ import { GroupInfoPanel } from "@/components/group/GroupInfoPanel";
 import { RelayLogo } from "@/components/ui/RelayLogo";
 import type { ConversationMessagesBucket } from "@/store/messages";
 import type {
+  CallType,
   ConversationItemData,
+  GroupCallStateData,
   MessageData,
   PendingAttachmentMeta,
   TypingUserInfo,
@@ -20,6 +23,8 @@ interface ChatPaneProps {
   bucket: ConversationMessagesBucket | undefined;
   typingUsers: TypingUserInfo[];
   replyTo?: MessageData | null;
+  activeGroupCall?: GroupCallStateData | null;
+  isInThisGroupCall?: boolean;
   showGroupInfo: boolean;
   groupVersion: number;
   onToggleGroupInfo: () => void;
@@ -38,6 +43,7 @@ interface ChatPaneProps {
   onTypingStop: () => void;
   onStartVoiceCall?: () => void;
   onStartVideoCall?: () => void;
+  onJoinGroupCall?: (callType: CallType) => void;
   callDisabled?: boolean;
 }
 
@@ -47,6 +53,8 @@ export function ChatPane({
   bucket,
   typingUsers,
   replyTo = null,
+  activeGroupCall = null,
+  isInThisGroupCall = false,
   showGroupInfo,
   groupVersion,
   onToggleGroupInfo,
@@ -65,6 +73,7 @@ export function ChatPane({
   onTypingStop,
   onStartVoiceCall,
   onStartVideoCall,
+  onJoinGroupCall,
   callDisabled = false,
 }: ChatPaneProps) {
   if (!conversation) {
@@ -99,13 +108,30 @@ export function ChatPane({
         <ChatHeader
           conversation={conversation}
           typingUsers={typingUsers}
+          groupCallState={isGroup ? activeGroupCall : null}
           onBack={onBack}
           onToggleGroupInfo={isGroup ? onToggleGroupInfo : undefined}
           onUpdateDisappearing={onUpdateDisappearing}
-          onStartVoiceCall={!isGroup ? onStartVoiceCall : undefined}
-          onStartVideoCall={!isGroup ? onStartVideoCall : undefined}
+          onStartVoiceCall={
+            !isGroup || conversation.is_member ? onStartVoiceCall : undefined
+          }
+          onStartVideoCall={
+            !isGroup || conversation.is_member ? onStartVideoCall : undefined
+          }
           callDisabled={callDisabled}
         />
+
+        {isGroup &&
+          conversation.is_member &&
+          activeGroupCall?.active &&
+          !isInThisGroupCall &&
+          onJoinGroupCall && (
+            <GroupCallBanner
+              callState={activeGroupCall}
+              isBusy={callDisabled}
+              onJoin={() => onJoinGroupCall(activeGroupCall.call_type)}
+            />
+          )}
 
         <MessageList
           conversationId={conversation.id}

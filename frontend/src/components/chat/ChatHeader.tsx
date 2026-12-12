@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { formatLastSeen } from "@/lib/format";
-import type { ConversationItemData, TypingUserInfo } from "@/types/chat";
+import type { ConversationItemData, GroupCallStateData, TypingUserInfo } from "@/types/chat";
 
 const TIMER_PRESETS: Array<{ seconds: number | null; label: string; shortLabel: string }> = [
   { seconds: null, label: "Off", shortLabel: "Off" },
@@ -32,6 +32,7 @@ function formatTimerShort(seconds: number | null | undefined): string | null {
 interface ChatHeaderProps {
   conversation: ConversationItemData;
   typingUsers: TypingUserInfo[];
+  groupCallState?: GroupCallStateData | null;
   onBack: () => void;
   onToggleGroupInfo?: () => void;
   onUpdateDisappearing?: (seconds: number | null) => void;
@@ -43,6 +44,7 @@ interface ChatHeaderProps {
 export function ChatHeader({
   conversation,
   typingUsers,
+  groupCallState = null,
   onBack,
   onToggleGroupInfo,
   onUpdateDisappearing,
@@ -141,18 +143,25 @@ export function ChatHeader({
             aria-label="Group info"
             title="Group info"
             onClick={onToggleGroupInfo}
-            className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="hidden sm:flex h-[44px] w-[44px] md:h-9 md:w-9 rounded-full items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <Users className="h-5 w-5" />
           </button>
         )}
-        {conversation.type === "direct" && (
+        {(conversation.type === "direct" ||
+          (conversation.type === "group" && conversation.is_member)) && (
           <>
             <button
               type="button"
               aria-label="Voice call"
-              title="Voice call"
-              disabled={callDisabled}
+              title={
+                conversation.type === "group" && groupCallState?.is_full
+                  ? "Call is full"
+                  : conversation.type === "group" && groupCallState?.active
+                    ? "Join group voice call"
+                    : "Voice call"
+              }
+              disabled={callDisabled || Boolean(groupCallState?.active && groupCallState.is_full)}
               onClick={onStartVoiceCall}
               className="h-[44px] w-[44px] md:h-9 md:w-auto md:px-3 md:py-1 rounded-full md:bg-bg-input flex items-center justify-center md:gap-1.5 text-text-primary hover:bg-bg-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
@@ -162,8 +171,14 @@ export function ChatHeader({
             <button
               type="button"
               aria-label="Video call"
-              title="Video call"
-              disabled={callDisabled}
+              title={
+                conversation.type === "group" && groupCallState?.is_full
+                  ? "Call is full"
+                  : conversation.type === "group" && groupCallState?.active
+                    ? "Join group video call"
+                    : "Video call"
+              }
+              disabled={callDisabled || Boolean(groupCallState?.active && groupCallState.is_full)}
               onClick={onStartVideoCall}
               className="h-[44px] w-[44px] md:h-9 md:w-auto md:px-3 md:py-1 rounded-full md:bg-bg-input flex items-center justify-center md:gap-1.5 text-text-primary hover:bg-bg-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >

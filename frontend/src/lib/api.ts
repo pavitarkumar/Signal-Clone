@@ -9,6 +9,7 @@ import type {
   ContactItem,
   ConversationItemData,
   CreateMessagePayload,
+  GroupCallStateData,
   GroupMemberData,
   IceServerConfig,
   MessageData,
@@ -233,5 +234,8 @@ export const contactsApi = {
 export const callsApi = {
   getIceServers() {
     return apiFetch<{ ice_servers: IceServerConfig[]; has_turn?: boolean }>("/calls/ice-servers");
+  },
+  getActiveGroupCalls() {
+    return apiFetch<{ active_calls: GroupCallStateData[] }>("/calls/group-active");
   },
 };

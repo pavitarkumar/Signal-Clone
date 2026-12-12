@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, WifiOff } from "lucide-react";
 import { CallOverlay } from "@/components/calls/CallOverlay";
+import { GroupCallOverlay } from "@/components/calls/GroupCallOverlay";
 import { ContactsModal } from "@/components/chat-list/ContactsModal";
 import { NewGroupModal } from "@/components/group/NewGroupModal";
 import { ChatPane } from "@/components/layout/ChatPane";
@@ -14,6 +15,7 @@ import { SettingsView } from "@/components/settings/SettingsView";
 import { Button } from "@/components/ui/Button";
 import { ShortcutsModal } from "@/components/ui/ShortcutsModal";
 import { showToast } from "@/components/ui/Toast";
+import { useGroupCall } from "@/hooks/useGroupCall";
 import { useShortcuts } from "@/hooks/useShortcuts";
 import { useSocket } from "@/hooks/useSocket";
 import { useWebRTC } from "@/hooks/useWebRTC";
@@ -80,6 +82,10 @@ export default function ChatsPage() {
 
   const socketStatus = useSocket(token, user && !isNewUser ? user.id : null);
   const webrtc = useWebRTC(user && !isNewUser ? user.id : null);
+  const groupCall = useGroupCall(
+    user && !isNewUser ? user.id : null,
+    Boolean(webrtc.call)
+  );
 
   const cycleConversation = useCallback(
     (delta: -1 | 1) => {
@@ -196,6 +202,7 @@ export default function ChatsPage() {
 
   async function handleLogout() {
     webrtc.endCall("disconnect");
+    groupCall.leaveCall();
     signalSocket.disconnect();
     resetConversations();
     resetMessages();
@@ -296,6 +303,30 @@ export default function ChatsPage() {
         onToggleCamera={() => webrtc.toggleCamera()}
       />
 
+      <GroupCallOverlay
+        currentUserId={user.id}
+        incomingRing={groupCall.incomingRing}
+        session={groupCall.session}
+        localStream={groupCall.localStream}
+        peerMedia={groupCall.peerMedia}
+        onAcceptRing={() => {
+          if (groupCall.incomingRing) {
+            void groupCall.joinGroupCall(
+              groupCall.incomingRing.conversation_id,
+              groupCall.incomingRing.call_type
+            );
+          }
+        }}
+        onDeclineRing={() => {
+          if (groupCall.incomingRing) {
+            groupCall.declineGroupRing(groupCall.incomingRing.conversation_id);
+          }
+        }}
+        onLeave={() => groupCall.leaveCall()}
+        onToggleMute={() => groupCall.toggleMute()}
+        onToggleCamera={() => groupCall.toggleCamera()}
+      />
+
       <div
         style={gridStyle}
         className="h-full w-full md:grid md:grid-cols-[72px_var(--sidebar-w)_1fr]"
@@ -376,6 +407,15 @@ export default function ChatsPage() {
                   selectedConversation ? typingByConv[selectedConversation.id] ?? [] : []
                 }
                 replyTo={replyingTo}
+                activeGroupCall={
+                  selectedConversation
+                    ? groupCall.activeCallsByConv[selectedConversation.id] ?? null
+                    : null
+                }
+                isInThisGroupCall={Boolean(
+                  selectedConversation &&
+                    groupCall.session?.conversationId === selectedConversation.id
+                )}
                 showGroupInfo={showGroupInfo}
                 groupVersion={groupVersion}
                 onToggleGroupInfo={() => setShowGroupInfo((v) => !v)}
@@ -441,12 +481,28 @@ export default function ChatsPage() {
                 onTypingStart={handleTypingStart}
                 onTypingStop={handleTypingStop}
                 onStartVoiceCall={() => {
-                  if (selectedConversation) void webrtc.startCall(selectedConversation, "audio");
+                  if (!selectedConversation) return;
+                  if (selectedConversation.type === "group") {
+                    void groupCall.startGroupCall(selectedConversation, "audio");
+                  } else {
+                    void webrtc.startCall(selectedConversation, "audio");
+                  }
                 }}
                 onStartVideoCall={() => {
-                  if (selectedConversation) void webrtc.startCall(selectedConversation, "video");
+                  if (!selectedConversation) return;
+                  if (selectedConversation.type === "group") {
+                    void groupCall.startGroupCall(selectedConversation, "video");
+                  } else {
+                    void webrtc.startCall(selectedConversation, "video");
+                  }
                 }}
-                callDisabled={Boolean(webrtc.call)}
+                onJoinGroupCall={(callType) => {
+                  if (!selectedConversation) return;
+                  void groupCall.joinGroupCall(selectedConversation.id, callType);
+                }}
+                callDisabled={Boolean(
+                  webrtc.call || groupCall.session || groupCall.incomingRing
+                )}
               />
             </div>
           </>

@@ -12,6 +12,63 @@ const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
   autoGainControl: true,
 };
 
+export const GROUP_INITIAL_VIDEO_CONSTRAINTS: MediaTrackConstraints = {
+  width: { ideal: 480, max: 480 },
+  height: { ideal: 360, max: 360 },
+  frameRate: { ideal: 24, max: 24 },
+};
+
+export function getMeshVideoBudget(participantCount: number): {
+  width: number;
+  height: number;
+  frameRate: number;
+  maxBitrate: number;
+} {
+  if (participantCount <= 2) {
+    return { width: 480, height: 360, frameRate: 24, maxBitrate: 480_000 };
+  }
+  if (participantCount === 3) {
+    return { width: 360, height: 270, frameRate: 20, maxBitrate: 280_000 };
+  }
+  return { width: 320, height: 240, frameRate: 15, maxBitrate: 170_000 };
+}
+
+export async function applyGroupVideoQualityBudget(
+  localStream: MediaStream | null,
+  peerConnections: Iterable<RTCPeerConnection>,
+  participantCount: number
+): Promise<void> {
+  const budget = getMeshVideoBudget(participantCount);
+  if (localStream) {
+    for (const track of localStream.getVideoTracks()) {
+      try {
+        await track.applyConstraints({
+          width: { ideal: budget.width, max: budget.width },
+          height: { ideal: budget.height, max: budget.height },
+          frameRate: { ideal: budget.frameRate, max: budget.frameRate },
+        });
+      } catch {
+        // ignore unsupported browser constraint updates
+      }
+    }
+  }
+  for (const pc of peerConnections) {
+    for (const sender of pc.getSenders()) {
+      if (sender.track?.kind !== "video") continue;
+      try {
+        const params = sender.getParameters();
+        if (!params.encodings || params.encodings.length === 0) {
+          params.encodings = [{}];
+        }
+        params.encodings[0].maxBitrate = budget.maxBitrate;
+        await sender.setParameters(params);
+      } catch {
+        // ignore unsupported sender bitrate parameters
+      }
+    }
+  }
+}
+
 export function stopMediaStream(stream: MediaStream | null | undefined): void {
   if (!stream) return;
   stream.getTracks().forEach((track) => {
@@ -41,7 +98,10 @@ function enableAudioTracks(stream: MediaStream): void {
   });
 }
 
-export async function acquireCallMedia(requestedType: CallType): Promise<AcquiredMedia> {
+export async function acquireCallMedia(
+  requestedType: CallType,
+  videoConstraint: boolean | MediaTrackConstraints = true
+): Promise<AcquiredMedia> {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
     throw new Error("Audio/video calling is not supported in this browser");
   }
@@ -50,7 +110,7 @@ export async function acquireCallMedia(requestedType: CallType): Promise<Acquire
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: AUDIO_CONSTRAINTS,
-        video: true,
+        video: videoConstraint,
       });
       if (stream.getAudioTracks().length === 0) {
         try {
