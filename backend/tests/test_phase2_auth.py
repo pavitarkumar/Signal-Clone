@@ -86,7 +86,7 @@ def test_existing_user_by_phone_or_username_skips_profile(tmp_path):
     try:
         by_phone = client.post(
             "/auth/verify-otp",
-            json={"identifier": "+919306604268", "code": "123456"},
+            json={"identifier": "+919999900001", "code": "123456"},
         )
         assert by_phone.status_code == 200
         assert by_phone.json()["is_new_user"] is False

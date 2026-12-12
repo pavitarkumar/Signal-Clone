@@ -79,7 +79,7 @@ def test_firebase_existing_phone_reuses_user_no_duplicate(tmp_path, monkeypatch)
         lambda token, project_id: {
             "aud": project_id,
             "sub": "fb-pavitar",
-            "phone_number": "+919306604268",
+            "phone_number": "+919999900001",
         },
     )
 
@@ -112,7 +112,7 @@ def test_firebase_mode_blocks_fixed_123456_for_phones_but_allows_usernames(tmp_p
 
         seeded_phone_123 = client.post(
             "/auth/verify-otp",
-            json={"identifier": "+919306604268", "code": "123456"},
+            json={"identifier": "+919999900001", "code": "123456"},
         )
         assert seeded_phone_123.status_code == 401
 

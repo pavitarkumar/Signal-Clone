@@ -96,7 +96,7 @@ Status legend:
 ## Known issues
 - `python` on `PATH` resolves first to the WindowsApps alias (`C:\Users\Pavitar Kumar\AppData\Local\Microsoft\WindowsApps\python.exe`), which fails in this shell. Always use `C:\Users\Pavitar Kumar\AppData\Local\Python\bin\python.exe` (Python 3.14.6) to create/run `backend/.venv`.
 - In `desktop ui.png`, the bottom composer and bottom of the nav rail are cropped out; in `desktop setting functions.jpeg`, settings rows below `Backups` are scrolled/cropped out and screen glare slightly softens fine borders.
-- **Git history / repo audit note**: Demo phone `+919306604268` (`pavitar` seeded demo account) appears in tracked files (`backend/app/db/seed.py`, `README.md`, `backend/tests/`) and prior git commits (`264e766`–`dc7e498`), and test fixture string `signal-clone-e0251` appears in mocked auth tests (`test_firebase_auth.py`). No `.env`, `.db`, screenshots, API keys, or Metered TURN passwords appear in tracked files or git history.
+- **Git history / repo audit note**: Replaced prior seeded demo number with fake demo number `+919999900001` in tracked files (`backend/app/db/seed.py`, `README.md`, `backend/tests/`, `login/page.tsx`) without rewriting prior git history (`264e766`–`dc7e498`); test fixture string `signal-clone-e0251` appears in mocked auth tests (`test_firebase_auth.py`). No `.env`, `.db`, screenshots, API keys, or Metered TURN passwords appear in tracked files or git history.
 - **Live Browser Audit status**: Live Playwright visual pass across Desktop `1280x800` and Mobile `390x844` on `final-polish` was interrupted by the user before finishing so they could inspect via deployment after merging/pushing.
 
 ## Decisions made

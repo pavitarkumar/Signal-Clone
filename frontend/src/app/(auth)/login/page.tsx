@@ -201,7 +201,7 @@ export default function LoginPage() {
                 type="text"
                 autoFocus
                 autoComplete="username"
-                placeholder="93066 04268 or pavitar"
+                placeholder="99999 00001 or pavitar"
                 value={identifier}
                 onChange={(e) => {
                   setIdentifier(e.target.value);

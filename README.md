@@ -183,7 +183,7 @@ When starting against an empty SQLite database (`SEED_ON_STARTUP=true`), the bac
 
 | User | Phone | Username | Mock OTP |
 |---|---|---|---|
-| **Pavitar** | `+919306604268` | `pavitar` | `123456` |
+| **Pavitar** | `+919999900001` | `pavitar` | `123456` |
 | **Maya Johnson** | `+14155550101` | `maya` | `123456` |
 
 *(You can also sign in as any seeded user such as `kai` or `paige`, or register a fresh phone/username with mock OTP `123456`.)*

@@ -15,12 +15,12 @@ from app.models import (
 )
 
 DEMO_LOGINS = [
-    {"phone": "+919306604268", "username": "pavitar", "otp": "123456"},
+    {"phone": "+919999900001", "username": "pavitar", "otp": "123456"},
     {"phone": "+14155550101", "username": "maya", "otp": "123456"},
 ]
 
 SEED_USERS = [
-    ("+919306604268", "pavitar", "Pavitar", "Building Signal Clone"),
+    ("+919999900001", "pavitar", "Pavitar", "Building Signal Clone"),
     ("+14155550101", "maya", "Maya Johnson", "Photography & espresso"),
     ("+14155550102", "kai", "Kai Guo", "Shipping features"),
     ("+14155550103", "paige", "Paige Hall", "Design systems"),
