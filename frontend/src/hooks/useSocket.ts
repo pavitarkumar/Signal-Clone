@@ -115,6 +115,12 @@ export function useSocket(token: string | null, userId: number | null) {
         if (!updatedConv.is_member) {
           convStore.setTyping(updatedConv.id, userId, "", false);
         }
+        return;
+      }
+
+      if (event.type === "reaction.updated") {
+        const { conversation_id, message_id, reactions } = event.data;
+        msgStore.applyReactionUpdated(conversation_id, message_id, reactions);
       }
     });
 

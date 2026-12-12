@@ -63,6 +63,7 @@ export default function ChatsPage() {
     loadOlder,
     sendMessageOptimistic,
     retrySendMessage,
+    toggleReaction,
     reset: resetMessages,
   } = useMessagesStore();
 
@@ -357,6 +358,14 @@ export default function ChatsPage() {
                 }}
                 onReplyMessage={(msg) => setReplyingTo(msg)}
                 onCancelReply={() => setReplyingTo(null)}
+                onToggleReaction={(msg, emoji) => {
+                  void toggleReaction(msg.conversation_id, msg.id, user.id, emoji).catch((err) => {
+                    showToast(
+                      err instanceof Error ? err.message : "Could not update reaction",
+                      "error"
+                    );
+                  });
+                }}
                 onTypingStart={handleTypingStart}
                 onTypingStop={handleTypingStop}
                 onStartVoiceCall={() => {

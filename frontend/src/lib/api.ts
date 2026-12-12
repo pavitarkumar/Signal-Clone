@@ -13,6 +13,7 @@ import type {
   IceServerConfig,
   MessageData,
   MessagesPageResponse,
+  ReactionSummary,
 } from "@/types/chat";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
@@ -170,6 +171,18 @@ export const chatApi = {
   removeOrLeaveMember(conversationId: number, userId: number) {
     return apiFetch<ConversationItemData>(
       `/conversations/${conversationId}/members/${userId}`,
+      { method: "DELETE" }
+    );
+  },
+  putReaction(messageId: number, emoji: string) {
+    return apiFetch<{ conversation_id: number; message_id: number; reactions: ReactionSummary[] }>(
+      `/messages/${messageId}/reaction`,
+      { method: "PUT", body: JSON.stringify({ emoji }) }
+    );
+  },
+  deleteReaction(messageId: number) {
+    return apiFetch<{ conversation_id: number; message_id: number; reactions: ReactionSummary[] }>(
+      `/messages/${messageId}/reaction`,
       { method: "DELETE" }
     );
   },

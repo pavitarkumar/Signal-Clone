@@ -21,6 +21,7 @@ interface MessageListProps {
   onRetryLoad: () => void;
   onRetrySend: (clientId: string) => void;
   onReply?: (message: MessageData) => void;
+  onToggleReaction?: (message: MessageData, emoji: string) => void;
 }
 
 export function MessageList({
@@ -37,6 +38,7 @@ export function MessageList({
   onRetryLoad,
   onRetrySend,
   onReply,
+  onToggleReaction,
 }: MessageListProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastConvRef = useRef<number | null>(null);
@@ -217,6 +219,7 @@ export function MessageList({
 
             <MessageBubble
               message={msg}
+              currentUserId={currentUserId}
               isOwn={msg.sender_id === currentUserId}
               isGroup={isGroup}
               isFirstInGroup={isFirstInGroup}
@@ -229,6 +232,7 @@ export function MessageList({
                 setActiveMessageId(null);
                 onReply?.(targetMsg);
               }}
+              onToggleReaction={onToggleReaction}
               onJumpToMessage={handleJumpToMessage}
               onRetry={onRetrySend}
             />

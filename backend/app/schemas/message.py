@@ -29,6 +29,20 @@ class ReactionSummary(BaseModel):
     user_ids: list[int]
 
 
+class ReactionPutIn(BaseModel):
+    """Payload to add or switch a reaction emoji on a message."""
+
+    emoji: str = Field(..., min_length=1, max_length=16)
+
+
+class ReactionUpdatedOut(BaseModel):
+    """Aggregated reactions state broadcast over WebSocket and returned on update."""
+
+    conversation_id: int
+    message_id: int
+    reactions: list[ReactionSummary] = []
+
+
 class MessageOut(BaseModel):
     """Serialized message item returned to the chat pane."""
 

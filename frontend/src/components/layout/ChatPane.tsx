@@ -26,6 +26,7 @@ interface ChatPaneProps {
   onRetrySend: (clientId: string) => void;
   onReplyMessage?: (message: MessageData) => void;
   onCancelReply?: () => void;
+  onToggleReaction?: (message: MessageData, emoji: string) => void;
   onTypingStart: () => void;
   onTypingStop: () => void;
   onStartVoiceCall?: () => void;
@@ -50,6 +51,7 @@ export function ChatPane({
   onRetrySend,
   onReplyMessage,
   onCancelReply,
+  onToggleReaction,
   onTypingStart,
   onTypingStop,
   onStartVoiceCall,
@@ -109,6 +111,7 @@ export function ChatPane({
           onRetryLoad={onRetryMessages}
           onRetrySend={onRetrySend}
           onReply={isGroup && !conversation.is_member ? undefined : onReplyMessage}
+          onToggleReaction={isGroup && !conversation.is_member ? undefined : onToggleReaction}
         />
 
         {isGroup && !conversation.is_member ? (

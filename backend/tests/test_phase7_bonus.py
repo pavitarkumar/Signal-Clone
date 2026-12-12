@@ -111,3 +111,72 @@ def test_reply_to_message_validation_and_preview(tmp_path):
             },
         )
         assert missing.status_code == 404
+
+
+def test_reactions_single_per_user_permissions_and_ws(tmp_path):
+    with _setup(tmp_path) as (client, TestSession):
+        maya_h = _auth_headers(client, "maya")
+        kai_h = _auth_headers(client, "kai")
+        paige_h = _auth_headers(client, "paige")
+        maya_token = maya_h["Authorization"].split(" ", 1)[1]
+        kai_token = kai_h["Authorization"].split(" ", 1)[1]
+
+        with TestSession() as db:
+            kai_id = db.scalar(select(User.id).where(User.username == "kai"))
+            maya_id = db.scalar(select(User.id).where(User.username == "maya"))
+
+        conv = client.post("/conversations/direct", headers=maya_h, json={"user_id": kai_id}).json()
+        sent = client.post(
+            f"/conversations/{conv['id']}/messages",
+            headers=maya_h,
+            json={"client_id": "rx-msg-1", "type": "text", "body": "React to me"},
+        )
+        assert sent.status_code == 200
+        msg_id = sent.json()["id"]
+
+        # Non-member rejected
+        outsider = client.put(
+            f"/messages/{msg_id}/reaction",
+            headers=paige_h,
+            json={"emoji": "❤️"},
+        )
+        assert outsider.status_code == 403
+
+        # Connect WebSocket for Kai to observe live reaction.updated broadcast
+        with client.websocket_connect("/ws") as ws_kai:
+            ws_kai.send_json({"type": "auth", "token": kai_token})
+            assert ws_kai.receive_json()["type"] == "auth.ok"
+
+            with client.websocket_connect("/ws") as ws_maya:
+                ws_maya.send_json({"type": "auth", "token": maya_token})
+                assert ws_maya.receive_json()["type"] == "auth.ok"
+
+                # Maya adds reaction
+                r1 = client.put(f"/messages/{msg_id}/reaction", headers=maya_h, json={"emoji": "❤️"})
+                assert r1.status_code == 200
+                assert r1.json()["reactions"] == [{"emoji": "❤️", "count": 1, "user_ids": [maya_id]}]
+
+                # Verify Kai receives reaction.updated over WS
+                ev = ws_kai.receive_json()
+                while ev["type"] in {"presence", "message.status"}:
+                    ev = ws_kai.receive_json()
+                assert ev["type"] == "reaction.updated"
+                assert ev["data"]["message_id"] == msg_id
+                assert ev["data"]["reactions"] == [{"emoji": "❤️", "count": 1, "user_ids": [maya_id]}]
+
+                # Maya changes her reaction -> still max 1 reaction per user per message
+                r2 = client.put(f"/messages/{msg_id}/reaction", headers=maya_h, json={"emoji": "😂"})
+                assert r2.status_code == 200
+                assert r2.json()["reactions"] == [{"emoji": "😂", "count": 1, "user_ids": [maya_id]}]
+
+                # Kai also reacts with same emoji -> count 2
+                r3 = client.put(f"/messages/{msg_id}/reaction", headers=kai_h, json={"emoji": "😂"})
+                assert r3.status_code == 200
+                assert r3.json()["reactions"][0]["count"] == 2
+                assert set(r3.json()["reactions"][0]["user_ids"]) == {maya_id, kai_id}
+
+                # Delete reaction removes only Maya's reaction
+                d1 = client.delete(f"/messages/{msg_id}/reaction", headers=maya_h)
+                assert d1.status_code == 200
+                assert d1.json()["reactions"] == [{"emoji": "😂", "count": 1, "user_ids": [kai_id]}]
+

@@ -6,9 +6,16 @@ from app.db.session import get_db
 from app.models.user import User
 from app.realtime.events import build_event
 from app.realtime.manager import manager
-from app.schemas.message import CreateMessageIn, MessageOut, MessagesPageOut
+from app.schemas.message import (
+    CreateMessageIn,
+    MessageOut,
+    MessagesPageOut,
+    ReactionPutIn,
+    ReactionUpdatedOut,
+)
 from app.services.auth_service import AuthServiceError
 from app.services.message_service import create_message, list_messages_page
+from app.services.reaction_service import delete_message_reaction, upsert_message_reaction
 
 router = APIRouter(tags=["messages"])
 
@@ -77,3 +84,46 @@ async def send_conversation_message(
             ),
         )
     return msg_out
+
+
+@router.put("/messages/{message_id}/reaction", response_model=ReactionUpdatedOut)
+async def put_message_reaction(
+    message_id: int,
+    payload: ReactionPutIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReactionUpdatedOut:
+    """Set or replace the current user's reaction on a message."""
+    try:
+        updated, member_ids = upsert_message_reaction(
+            db, message_id=message_id, user_id=current_user.id, emoji=payload.emoji
+        )
+    except AuthServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    await manager.send_to_users(
+        member_ids,
+        build_event("reaction.updated", updated.model_dump(mode="json")),
+    )
+    return updated
+
+
+@router.delete("/messages/{message_id}/reaction", response_model=ReactionUpdatedOut)
+async def remove_message_reaction(
+    message_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReactionUpdatedOut:
+    """Remove the current user's reaction on a message."""
+    try:
+        updated, member_ids = delete_message_reaction(
+            db, message_id=message_id, user_id=current_user.id
+        )
+    except AuthServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    await manager.send_to_users(
+        member_ids,
+        build_event("reaction.updated", updated.model_dump(mode="json")),
+    )
+    return updated

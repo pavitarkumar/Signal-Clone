@@ -155,6 +155,14 @@ export type WsServerEvent =
       };
     }
   | {
+      type: "reaction.updated";
+      data: {
+        conversation_id: number;
+        message_id: number;
+        reactions: ReactionSummary[];
+      };
+    }
+  | {
       type: "call.invite";
       data: {
         call_id: string;

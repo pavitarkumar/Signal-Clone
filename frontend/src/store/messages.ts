@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { chatApi } from "@/lib/api";
 import type { User } from "@/types/auth";
-import type { MessageData, MessageStatus } from "@/types/chat";
+import type { MessageData, MessageStatus, ReactionSummary } from "@/types/chat";
 
 export interface ConversationMessagesBucket {
   items: MessageData[];
@@ -86,6 +86,17 @@ interface MessagesState {
     messageId: number,
     status: Exclude<MessageStatus, "sending">
   ) => void;
+  applyReactionUpdated: (
+    convId: number,
+    messageId: number,
+    reactions: ReactionSummary[]
+  ) => void;
+  toggleReaction: (
+    convId: number,
+    messageId: number,
+    userId: number,
+    emoji: string
+  ) => Promise<void>;
   reset: () => void;
 }
 
@@ -370,6 +381,61 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
         },
       };
     });
+  },
+
+  applyReactionUpdated: (convId, messageId, reactions) => {
+    set((state) => {
+      const bucket = state.byConv[convId];
+      if (!bucket) return state;
+      let found = false;
+      const nextItems = bucket.items.map((m) => {
+        if (m.id !== messageId) return m;
+        found = true;
+        return { ...m, reactions };
+      });
+      if (!found) return state;
+      return {
+        byConv: {
+          ...state.byConv,
+          [convId]: { ...bucket, items: nextItems },
+        },
+      };
+    });
+  },
+
+  toggleReaction: async (convId, messageId, userId, emoji) => {
+    const target = get().byConv[convId]?.items.find((m) => m.id === messageId);
+    const prevReactions = target?.reactions ?? [];
+    const alreadyMine = prevReactions.some(
+      (r) => r.emoji === emoji && r.user_ids.includes(userId)
+    );
+
+    const optimistic: ReactionSummary[] = [];
+    let incremented = false;
+    for (const rx of prevReactions) {
+      const withoutMe = rx.user_ids.filter((id) => id !== userId);
+      if (!alreadyMine && rx.emoji === emoji) {
+        const nextIds = [...withoutMe, userId];
+        optimistic.push({ emoji: rx.emoji, count: nextIds.length, user_ids: nextIds });
+        incremented = true;
+      } else if (withoutMe.length > 0) {
+        optimistic.push({ emoji: rx.emoji, count: withoutMe.length, user_ids: withoutMe });
+      }
+    }
+    if (!alreadyMine && !incremented) {
+      optimistic.push({ emoji, count: 1, user_ids: [userId] });
+    }
+    get().applyReactionUpdated(convId, messageId, optimistic);
+
+    try {
+      const res = alreadyMine
+        ? await chatApi.deleteReaction(messageId)
+        : await chatApi.putReaction(messageId, emoji);
+      get().applyReactionUpdated(convId, messageId, res.reactions);
+    } catch (err) {
+      get().applyReactionUpdated(convId, messageId, prevReactions);
+      throw err;
+    }
   },
 
   reset: () => set({ byConv: {} }),

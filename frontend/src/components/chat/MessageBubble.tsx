@@ -1,13 +1,17 @@
 "use client";
 
-import { AlertCircle, Reply, RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, Reply, RotateCcw, SmilePlus } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { ReactionBar } from "@/components/chat/ReactionBar";
 import { StatusTicks } from "@/components/chat/StatusTicks";
+import { QUICK_REACTIONS } from "@/lib/emojis";
 import { formatMessageTime, getSenderColor } from "@/lib/format";
 import type { MessageData } from "@/types/chat";
 
 interface MessageBubbleProps {
   message: MessageData;
+  currentUserId: number;
   isOwn: boolean;
   isGroup: boolean;
   isFirstInGroup: boolean;
@@ -15,6 +19,7 @@ interface MessageBubbleProps {
   isActionsOpen?: boolean;
   onToggleActions?: (messageId: number) => void;
   onReply?: (message: MessageData) => void;
+  onToggleReaction?: (message: MessageData, emoji: string) => void;
   onJumpToMessage?: (messageId: number) => void;
   onRetry?: (clientId: string) => void;
 }
@@ -33,6 +38,7 @@ function bubbleRadius(isOwn: boolean, isFirst: boolean, isLast: boolean): string
 
 export function MessageBubble({
   message,
+  currentUserId,
   isOwn,
   isGroup,
   isFirstInGroup,
@@ -40,9 +46,12 @@ export function MessageBubble({
   isActionsOpen = false,
   onToggleActions,
   onReply,
+  onToggleReaction,
   onJumpToMessage,
   onRetry,
 }: MessageBubbleProps) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+
   if (message.type === "system") {
     return (
       <div className="flex justify-center my-2.5">
@@ -163,39 +172,115 @@ export function MessageBubble({
           </div>
         </div>
 
-        {canInteract && onReply && (
-          <div className="hidden md:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-            <button
-              type="button"
-              onClick={() => onReply(message)}
-              aria-label="Reply to message"
-              title="Reply"
-              className="h-7 w-7 rounded-full inline-flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <Reply className="h-3.5 w-3.5" />
-            </button>
+        {canInteract && (onReply || onToggleReaction) && (
+          <div className="relative hidden md:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+            {onToggleReaction && (
+              <button
+                type="button"
+                onClick={() => setPickerOpen((v) => !v)}
+                aria-label="Add reaction"
+                aria-expanded={pickerOpen}
+                title="React"
+                className="h-7 w-7 rounded-full inline-flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <SmilePlus className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {onReply && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPickerOpen(false);
+                  onReply(message);
+                }}
+                aria-label="Reply to message"
+                title="Reply"
+                className="h-7 w-7 rounded-full inline-flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Reply className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {pickerOpen && onToggleReaction && (
+              <div
+                role="toolbar"
+                aria-label="Quick reactions"
+                onMouseLeave={() => setPickerOpen(false)}
+                className={`absolute bottom-full mb-1.5 z-30 flex items-center gap-0.5 rounded-full bg-bg-window border border-divider shadow-lg px-1.5 py-1 ${
+                  isOwn ? "right-0" : "left-0"
+                }`}
+              >
+                {QUICK_REACTIONS.map((emoji) => {
+                  const selected = message.reactions.some(
+                    (rx) => rx.emoji === emoji && rx.user_ids.includes(currentUserId)
+                  );
+                  return (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => {
+                        setPickerOpen(false);
+                        onToggleReaction(message, emoji);
+                      }}
+                      aria-label={`React ${emoji}`}
+                      className={`h-7 w-7 rounded-full flex items-center justify-center text-base transition-transform hover:scale-110 ${
+                        selected ? "bg-accent/15" : "hover:bg-bg-hover"
+                      }`}
+                    >
+                      {emoji}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {canInteract && isActionsOpen && onReply && (
+      {canInteract && isActionsOpen && (onReply || onToggleReaction) && (
         <div
-          className={`flex md:hidden items-center gap-1.5 mt-1 z-20 ${
+          className={`flex md:hidden flex-wrap items-center gap-1.5 mt-1 z-20 ${
             !isOwn && isGroup ? "ml-9" : ""
           }`}
         >
-          <button
-            type="button"
-            onClick={() => {
-              onReply(message);
-              onToggleActions?.(message.id);
-            }}
-            aria-label="Reply to message"
-            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-bg-sidebar border border-divider px-3.5 text-xs font-medium text-text-primary shadow-sm active:bg-bg-hover"
-          >
-            <Reply className="h-4 w-4 text-accent" />
-            <span>Reply</span>
-          </button>
+          {onToggleReaction && (
+            <div className="inline-flex items-center rounded-full bg-bg-sidebar border border-divider px-1 shadow-sm">
+              {QUICK_REACTIONS.map((emoji) => {
+                const selected = message.reactions.some(
+                  (rx) => rx.emoji === emoji && rx.user_ids.includes(currentUserId)
+                );
+                return (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => {
+                      onToggleReaction(message, emoji);
+                      onToggleActions?.(message.id);
+                    }}
+                    aria-label={`React ${emoji}`}
+                    className={`min-h-[44px] min-w-[38px] px-1 rounded-full flex items-center justify-center text-lg ${
+                      selected ? "bg-accent/15" : "active:bg-bg-hover"
+                    }`}
+                  >
+                    {emoji}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {onReply && (
+            <button
+              type="button"
+              onClick={() => {
+                onReply(message);
+                onToggleActions?.(message.id);
+              }}
+              aria-label="Reply to message"
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-bg-sidebar border border-divider px-3.5 text-xs font-medium text-text-primary shadow-sm active:bg-bg-hover"
+            >
+              <Reply className="h-4 w-4 text-accent" />
+              <span>Reply</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -216,25 +301,14 @@ export function MessageBubble({
         </div>
       )}
 
-      {message.reactions.length > 0 && (
-        <div
-          className={`flex items-center gap-1 -mt-1.5 z-10 ${
-            !isOwn && isGroup ? "ml-11" : isOwn ? "mr-2" : "ml-2"
-          }`}
-        >
-          {message.reactions.map((rx) => (
-            <span
-              key={rx.emoji}
-              className="inline-flex items-center gap-1 rounded-full bg-bg-window border border-divider shadow-sm px-2 py-0.5 text-xs text-text-primary"
-            >
-              <span>{rx.emoji}</span>
-              {rx.count > 1 && (
-                <span className="text-[11px] font-medium text-text-secondary">{rx.count}</span>
-              )}
-            </span>
-          ))}
-        </div>
-      )}
+      <ReactionBar
+        reactions={message.reactions}
+        currentUserId={currentUserId}
+        isOwn={isOwn}
+        isGroup={isGroup}
+        disabled={!canInteract}
+        onToggle={canInteract && onToggleReaction ? (emoji) => onToggleReaction(message, emoji) : undefined}
+      />
     </div>
   );
 }
