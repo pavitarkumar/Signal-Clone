@@ -13,6 +13,15 @@ import {
 } from "@/lib/firebase";
 import { useAuthStore } from "@/store/auth";
 
+const COUNTRY_CODES = [
+  { code: "+91", label: "India (+91)", shortLabel: "+91" },
+  { code: "+1", label: "United States / Canada (+1)", shortLabel: "+1" },
+  { code: "+44", label: "United Kingdom (+44)", shortLabel: "+44" },
+  { code: "+971", label: "UAE (+971)", shortLabel: "+971" },
+  { code: "+61", label: "Australia (+61)", shortLabel: "+61" },
+  { code: "+65", label: "Singapore (+65)", shortLabel: "+65" },
+];
+
 export default function LoginPage() {
   const router = useRouter();
   const {
@@ -28,7 +37,13 @@ export default function LoginPage() {
     clearError,
   } = useAuthStore();
 
-  const [identifier, setIdentifier] = useState(pendingIdentifier || "");
+  const [countryCode, setCountryCode] = useState("+91");
+  const [identifier, setIdentifier] = useState(() => {
+    if (!pendingIdentifier) return "";
+    return pendingIdentifier.startsWith("+91")
+      ? pendingIdentifier.slice(3)
+      : pendingIdentifier;
+  });
   const [localError, setLocalError] = useState<string | null>(null);
   const [demoLoading, setDemoLoading] = useState<string | null>(null);
 
@@ -41,6 +56,23 @@ export default function LoginPage() {
     router.replace(isNewUser ? "/profile" : "/chats");
   }, [hydrated, user, isNewUser, router]);
 
+  function resolveIdentifier(raw: string): string {
+    const clean = raw.trim();
+    if (!clean) return "";
+    if (clean.startsWith("+")) {
+      return clean.replace(/[\s\-()]/g, "");
+    }
+    const compact = clean.replace(/[\s\-()]/g, "");
+    if (/^\d{7,15}$/.test(compact)) {
+      if (countryCode === "+91" && compact.startsWith("91") && compact.length === 12) {
+        return `+${compact}`;
+      }
+      const trimmedZero = compact.startsWith("0") ? compact.slice(1) : compact;
+      return `${countryCode}${trimmedZero}`;
+    }
+    return clean;
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     clearError();
@@ -52,12 +84,12 @@ export default function LoginPage() {
       return;
     }
 
-    let target = clean;
-    if (IS_FIREBASE_OTP_ENABLED && isPhoneLikeInput(clean)) {
-      const normalized = normalizeIndianPhoneClient(clean);
+    let target = resolveIdentifier(clean);
+    if (IS_FIREBASE_OTP_ENABLED && isPhoneLikeInput(target)) {
+      const normalized = normalizeIndianPhoneClient(target);
       if (!normalized) {
         setLocalError(
-          "Only Indian phone numbers (+91) are supported for SMS OTP. Use a username or demo account."
+          "Only Indian numbers (+91 + 10 digits) are supported for SMS OTP. Select +91 or enter a username."
         );
         return;
       }
@@ -94,9 +126,16 @@ export default function LoginPage() {
 
   const displayError = localError ?? error;
   const hasInput = identifier.trim().length >= 2;
+  const looksLikeUsername = /[a-zA-Z@]/.test(identifier);
 
   return (
-    <AuthCard>
+    <AuthCard
+      footerNote={
+        IS_FIREBASE_OTP_ENABLED
+          ? "Real SMS OTP (+91 India) via Firebase Auth; message encryption is simulated."
+          : undefined
+      }
+    >
       <div className="flex items-center justify-between mb-6">
         <Link
           href="/"
@@ -113,51 +152,66 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="space-y-2">
           <h1 className="text-2xl font-normal text-text-primary tracking-tight">
-            Phone number or username
+            Phone number
           </h1>
           <p className="text-sm text-text-secondary">
-            {IS_FIREBASE_OTP_ENABLED ? (
-              <>
-                Enter an Indian mobile number (<span className="font-medium text-text-primary">+91</span>) for SMS verification, or a username (e.g.{" "}
-                <span className="font-medium text-text-primary">pavitar</span>) with demo code{" "}
-                <span className="font-medium text-text-primary">123456</span>.
-              </>
-            ) : (
-              <>
-                Demo mode: no SMS is sent. Enter your phone number (e.g.{" "}
-                <span className="font-medium text-text-primary">+919306604268</span>) or username (e.g.{" "}
-                <span className="font-medium text-text-primary">pavitar</span>).
-              </>
-            )}
+            {IS_FIREBASE_OTP_ENABLED
+              ? "You will receive a verification code. Enter an Indian (+91) number or username (e.g. pavitar)."
+              : "Demo mode: no SMS is sent. Enter your phone number or username (e.g. pavitar)."}
           </p>
         </div>
 
+        {/* Two-box Country Code (+91 default) + Phone/Username layout matching phonescreen ui */}
         <div className="space-y-1.5">
-          <label
-            htmlFor="login-identifier"
-            className="block text-xs font-medium text-text-secondary"
-          >
-            Phone number or username
-          </label>
-          <input
-            id="login-identifier"
-            type="text"
-            autoFocus
-            autoComplete="username"
-            placeholder={IS_FIREBASE_OTP_ENABLED ? "+91 98765 43210 or pavitar" : "+91 93066 04268 or pavitar"}
-            value={identifier}
-            onChange={(e) => {
-              setIdentifier(e.target.value);
-              if (localError || error) {
+          <div className="flex items-stretch gap-2.5">
+            <select
+              aria-label="Country code"
+              value={countryCode}
+              disabled={looksLikeUsername}
+              onChange={(e) => {
+                setCountryCode(e.target.value);
                 setLocalError(null);
                 clearError();
-              }
-            }}
-            className={`w-full rounded-lg border bg-bg-window px-3.5 py-3 text-base text-text-primary placeholder:text-text-secondary/60 focus:outline-none focus:ring-2 focus:ring-accent/25 ${
-              displayError ? "border-red-500" : "border-divider focus:border-accent"
-            }`}
-          />
-          {displayError && <p className="text-xs text-red-600">{displayError}</p>}
+              }}
+              className="w-[96px] shrink-0 rounded-lg bg-[#EAECEF] border border-transparent px-2.5 text-sm font-medium text-text-primary focus:border-accent focus:bg-bg-window focus:outline-none disabled:opacity-50"
+            >
+              {COUNTRY_CODES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+
+            <div className="relative flex-1 min-w-0">
+              <label
+                htmlFor="login-identifier"
+                className="block text-[11px] font-medium text-text-secondary px-3.5 pt-1.5 leading-none bg-[#EAECEF]/70 rounded-t-lg border-x border-t border-transparent"
+              >
+                Phone number or username
+              </label>
+              <input
+                id="login-identifier"
+                type="text"
+                autoFocus
+                autoComplete="username"
+                placeholder="93066 04268 or pavitar"
+                value={identifier}
+                onChange={(e) => {
+                  setIdentifier(e.target.value);
+                  if (localError || error) {
+                    setLocalError(null);
+                    clearError();
+                  }
+                }}
+                className={`w-full rounded-b-lg border-b-2 bg-[#EAECEF]/70 px-3.5 pb-2 pt-0.5 text-base text-text-primary placeholder:text-text-secondary/60 focus:outline-none ${
+                  displayError
+                    ? "border-red-500"
+                    : "border-accent/80 focus:border-accent focus:bg-blue-50/40"
+                }`}
+              />
+            </div>
+          </div>
+          {displayError && <p className="text-xs text-red-600 leading-snug">{displayError}</p>}
         </div>
 
         <div id="recaptcha-container" />

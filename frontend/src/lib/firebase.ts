@@ -85,7 +85,11 @@ function mapFirebaseAuthError(err: unknown): string {
     case "auth/captcha-check-failed":
       return "reCAPTCHA verification failed. Please try again.";
     case "auth/unauthorized-domain":
-      return "This domain is not authorized in Firebase Console Auth settings.";
+      return "This domain is not authorized in Firebase Console Auth settings (add localhost and 127.0.0.1).";
+    case "auth/invalid-app-credential":
+      return "Firebase rejected app verification (auth/invalid-app-credential). In Firebase Console -> Authentication -> Sign-in method enable Phone, add localhost/127.0.0.1 under Authorized domains, use Blaze or Phone numbers for testing, and disable ad-blockers.";
+    case "auth/billing-not-enabled":
+      return "Firebase live SMS requires Blaze billing in Firebase Console, or add a test number under Authentication -> Sign-in method -> Phone -> Phone numbers for testing.";
     case "auth/invalid-verification-code":
       return "Incorrect verification code. Please check the 6-digit SMS code.";
     case "auth/code-expired":
@@ -106,8 +110,12 @@ export async function sendFirebasePhoneOtp(
   }
 
   clearRecaptcha();
+  container.replaceChildren();
+  const mountNode = document.createElement("div");
+  container.appendChild(mountNode);
+
   const auth = getFirebaseAuth();
-  const verifier = new RecaptchaVerifier(auth, containerId, {
+  const verifier = new RecaptchaVerifier(auth, mountNode, {
     size: "invisible",
     "expired-callback": () => {
       clearRecaptcha();
@@ -116,10 +124,10 @@ export async function sendFirebasePhoneOtp(
   activeRecaptcha = verifier;
 
   try {
-    await verifier.render();
     activeConfirmation = await signInWithPhoneNumber(auth, phoneE164, verifier);
   } catch (err) {
     clearRecaptcha();
+    container.replaceChildren();
     throw new Error(mapFirebaseAuthError(err));
   }
 }
