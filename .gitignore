@@ -10,6 +10,9 @@ backend/__pycache__/
 *.sqlite
 *.sqlite3
 backend/uploads/
+backend/uploads_attachments/
+uploads/
+uploads_attachments/
 .pytest_cache/
 
 # Node / Frontend
