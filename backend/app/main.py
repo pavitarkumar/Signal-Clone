@@ -1,14 +1,16 @@
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app import models  # noqa: F401 - register ORM metadata
+from app.api.routes import auth, conversations, messages, uploads, users
 from app.core.config import settings
 from app.db.base import Base
 from app.db.seed import seed_database
 from app.db.session import SessionLocal, engine, get_db
-from app import models  # noqa: F401 - register ORM metadata
 
 
 @asynccontextmanager
@@ -22,6 +24,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+settings.upload_path.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
 app.add_middleware(
@@ -31,6 +34,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(conversations.router)
+app.include_router(messages.router)
+app.include_router(uploads.router)
+app.mount("/uploads", StaticFiles(directory=str(settings.upload_path)), name="uploads")
 
 
 @app.get("/health", tags=["health"])

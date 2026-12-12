@@ -1,0 +1,132 @@
+import type {
+  AuthSessionResponse,
+  ProfileUpdatePayload,
+  RequestOtpResponse,
+  UploadResponse,
+  User,
+} from "@/types/auth";
+import type { ConversationItemData, MessagesPageResponse } from "@/types/chat";
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export const TOKEN_STORAGE_KEY = "signal_clone_token";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setStoredToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  if (token) {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } else {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+}
+
+export function resolveMediaUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("blob:")) {
+    return url;
+  }
+  return `${API_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
+  const headers = new Headers(init.headers);
+
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers,
+  });
+
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const errBody = await res.json();
+      if (typeof errBody?.detail === "string") {
+        detail = errBody.detail;
+      } else if (Array.isArray(errBody?.detail) && errBody.detail[0]?.msg) {
+        detail = errBody.detail[0].msg;
+      }
+    } catch {
+      // keep generic error message
+    }
+    throw new ApiError(detail, res.status);
+  }
+
+  return res.json() as Promise<T>;
+}
+
+export const authApi = {
+  requestOtp(identifier: string) {
+    return apiFetch<RequestOtpResponse>("/auth/request-otp", {
+      method: "POST",
+      body: JSON.stringify({ identifier }),
+    });
+  },
+  verifyOtp(identifier: string, code: string) {
+    return apiFetch<AuthSessionResponse>("/auth/verify-otp", {
+      method: "POST",
+      body: JSON.stringify({ identifier, code }),
+    });
+  },
+  logout() {
+    return apiFetch<{ ok: boolean }>("/auth/logout", { method: "POST" });
+  },
+  getMe() {
+    return apiFetch<User>("/me");
+  },
+  updateMe(payload: ProfileUpdatePayload) {
+    return apiFetch<User>("/me", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+  uploadImage(file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    return apiFetch<UploadResponse>("/uploads", {
+      method: "POST",
+      body: form,
+    });
+  },
+};
+
+export const chatApi = {
+  getConversations() {
+    return apiFetch<ConversationItemData[]>("/conversations");
+  },
+  openDirectConversation(userId: number) {
+    return apiFetch<ConversationItemData>("/conversations/direct", {
+      method: "POST",
+      body: JSON.stringify({ user_id: userId }),
+    });
+  },
+  getMessages(conversationId: number, before?: number | null, limit = 10) {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (before !== undefined && before !== null) {
+      params.set("before", String(before));
+    }
+    return apiFetch<MessagesPageResponse>(
+      `/conversations/${conversationId}/messages?${params.toString()}`
+    );
+  },
+};

@@ -13,14 +13,14 @@ Status legend:
 | Phase | Name | Done | Total | Percent |
 |---|---|---|---|---|
 | Phase 1 | Scaffold both apps, models, seed script, health check | 6 | 6 | 100% |
-| Phase 2 | Auth, onboarding, session persistence | 0 | 4 | 0% |
-| Phase 3 | Three-column layout with real data from the API | 0 | 4 | 0% |
+| Phase 2 | Auth, onboarding, session persistence | 4 | 4 | 100% |
+| Phase 3 | Three-column layout with real data from the API | 4 | 4 | 100% |
 | Phase 4 | Real-time direct messaging, receipts, typing, presence | 0 | 5 | 0% |
 | Phase 5 | Groups and admin controls | 0 | 3 | 0% |
 | Phase 6 | Search, contacts, settings, toasts | 0 | 4 | 0% |
 | Phase 7 | Bonus: reply, reactions, attachments, disappearing messages, dark mode, shortcuts | 0 | 5 | 0% |
 | Phase 8 | Tests, README, deployment | 0 | 4 | 0% |
-| **Total** | **All Phases** | **6** | **35** | **17%** |
+| **Total** | **All Phases** | **14** | **35** | **40%** |
 
 ---
 
@@ -33,16 +33,16 @@ Status legend:
 - [x] **P1.6** Run and verify backend health check, SQLite table creation + seed counts, and frontend dev server startup.
 
 ## Phase 2: Auth, onboarding, session persistence
-- [ ] **P2.1** Implement backend auth schemas, service, and routes (`POST /auth/request-otp`, `POST /auth/verify-otp` with fixed OTP `123456`, `POST /auth/logout`, `GET /me`, `PATCH /me`) backed by `sessions` (`token_hash`, `expires_at`).
-- [ ] **P2.2** Implement frontend API client (`src/lib/api.ts`), auth Zustand store (`src/store/auth.ts`), and session persistence / protected route handling.
-- [ ] **P2.3** Build `(auth)/login`, `(auth)/verify`, and `(auth)/profile` pages with demo login support and clear simulated-encryption notice.
-- [ ] **P2.4** Test full auth & onboarding flow (request OTP, verify `123456`, update profile, page reload persistence, logout).
+- [x] **P2.1** Implement backend auth schemas, service, and routes (`POST /auth/request-otp`, `POST /auth/verify-otp` with fixed OTP `123456`, `POST /auth/logout`, `GET /me`, `PATCH /me`) backed by `sessions` (`token_hash`, `expires_at`).
+- [x] **P2.2** Implement frontend API client (`src/lib/api.ts`), auth Zustand store (`src/store/auth.ts`), and session persistence / protected route handling.
+- [x] **P2.3** Build `(auth)/login`, `(auth)/verify`, and `(auth)/profile` pages with demo login support and clear simulated-encryption notice.
+- [x] **P2.4** Test full auth & onboarding flow (request OTP, verify `123456`, update profile, page reload persistence, logout).
 
 ## Phase 3: Three-column layout with real data from the API
-- [ ] **P3.1** Implement backend conversation/message read endpoints (`GET /conversations`, `POST /conversations/direct` with `direct_key`, `GET /conversations/{id}/messages?before=&limit=`) enforcing membership checks.
-- [ ] **P3.2** Implement frontend types (`src/types/`), formatting utilities (`src/lib/format.ts`), and Zustand stores (`conversations`, `messages`).
-- [ ] **P3.3** Build Signal Desktop three-column layout (`grid-template-columns: 72px 320px 1fr`): `NavRail`, `Sidebar` (`ConversationItem`, `SearchBar`, filter, compose), `ChatPane` (`ChatHeader`, `MessageList`, `MessageBubble`, date separators, empty state), and `<768px` responsive back navigation.
-- [ ] **P3.4** Wire UI to real API data and verify seeded chats, unread badges, message groups/radii, and cursor pagination.
+- [x] **P3.1** Implement backend conversation/message read endpoints (`GET /conversations`, `POST /conversations/direct` with `direct_key`, `GET /conversations/{id}/messages?before=&limit=`) enforcing membership checks.
+- [x] **P3.2** Implement frontend types (`src/types/`), formatting utilities (`src/lib/format.ts`), and Zustand stores (`conversations`, `messages`).
+- [x] **P3.3** Build Signal Desktop three-column layout (`grid-template-columns: 72px 320px 1fr`): `NavRail`, `Sidebar` (`ConversationItem`, `SearchBar`, filter, compose), `ChatPane` (`ChatHeader`, `MessageList`, `MessageBubble`, date separators, empty state), and `<768px` responsive back navigation.
+- [x] **P3.4** Wire UI to real API data and verify seeded chats, unread badges, message groups/radii, and cursor pagination.
 
 ## Phase 4: Real-time direct messaging, receipts, typing, presence
 - [ ] **P4.1** Implement `POST /conversations/{id}/messages` with `client_id` idempotency (`UNIQUE(sender_id, client_id)`) and `message_receipts` creation.
@@ -107,4 +107,4 @@ Status legend:
 - Keep route handlers thin and isolate business logic inside `backend/app/services/`.
 
 ## Next task
-- Begin **Phase 2 (`P2.1` to `P2.4`)**: Auth, onboarding, and session persistence (`POST /auth/request-otp`, `POST /auth/verify-otp`, `POST /auth/logout`, `GET /me`, `PATCH /me`, `(auth)/login`, `(auth)/verify`, `(auth)/profile`).
+- Begin **Phase 4 (`P4.1` to `P4.5`)**: Real-time direct messaging, receipts, typing indicators, and presence via WebSockets (`/ws`).

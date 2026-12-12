@@ -1,0 +1,77 @@
+"use client";
+
+import { ArrowLeft, MoreHorizontal, Search, Video } from "lucide-react";
+import { Avatar } from "@/components/ui/Avatar";
+import { formatLastSeen } from "@/lib/format";
+import type { ConversationItemData } from "@/types/chat";
+
+interface ChatHeaderProps {
+  conversation: ConversationItemData;
+  onBack: () => void;
+}
+
+export function ChatHeader({ conversation, onBack }: ChatHeaderProps) {
+  const subtitle =
+    conversation.type === "direct"
+      ? formatLastSeen(conversation.last_seen_at, conversation.is_online)
+      : "Group";
+
+  return (
+    <header className="h-[60px] px-3 md:px-4 border-b border-divider bg-bg-window flex items-center justify-between gap-3 shrink-0">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to chats"
+          className="md:hidden h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+
+        <Avatar name={conversation.title} src={conversation.avatar_url} size="md" />
+
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold text-text-primary truncate leading-tight">
+            {conversation.title}
+          </h2>
+          <p
+            className={`text-xs truncate leading-tight mt-0.5 ${
+              conversation.type === "direct" && conversation.is_online
+                ? "text-emerald-600 font-medium"
+                : "text-text-secondary"
+            }`}
+          >
+            {subtitle}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          aria-label="Video call (Coming Soon)"
+          title="Video call (Coming Soon)"
+          className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Video className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          aria-label="Search in conversation"
+          title="Search in conversation"
+          className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Search className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          aria-label="Conversation options"
+          title="Conversation options"
+          className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <MoreHorizontal className="h-5 w-5" />
+        </button>
+      </div>
+    </header>
+  );
+}
