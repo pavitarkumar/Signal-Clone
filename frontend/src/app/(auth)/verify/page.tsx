@@ -7,10 +7,36 @@ import { Loader2, Sparkles } from "lucide-react";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { hasActiveFirebaseConfirmation } from "@/lib/firebase";
-import { useAuthStore } from "@/store/auth";
+import { PENDING_RESEND_UNTIL_KEY, useAuthStore } from "@/store/auth";
 
 const OTP_LENGTH = 6;
 const RESEND_SECONDS = 60;
+
+type OtpNavigatorCredentials = {
+  get: (options: {
+    otp: { transport: string[] };
+    signal: AbortSignal;
+  }) => Promise<{ code?: string } | null>;
+};
+
+function readInitialCountdown(hasValidConfirmation: boolean, isFirebasePhone: boolean): number {
+  if (isFirebasePhone && !hasValidConfirmation) return 0;
+  if (typeof window === "undefined") return RESEND_SECONDS;
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_RESEND_UNTIL_KEY);
+    if (!raw) return RESEND_SECONDS;
+    const diff = Math.ceil((Number(raw) - Date.now()) / 1000);
+    return Number.isFinite(diff) && diff > 0 ? Math.min(RESEND_SECONDS, diff) : 0;
+  } catch {
+    return RESEND_SECONDS;
+  }
+}
+
+function extractOtpDigits(raw: string): string {
+  const sixMatch = raw.match(/\b(\d{6})\b/);
+  if (sixMatch) return sixMatch[1];
+  return raw.replace(/\D/g, "").slice(0, OTP_LENGTH);
+}
 
 export default function VerifyPage() {
   const router = useRouter();
@@ -30,14 +56,32 @@ export default function VerifyPage() {
 
   const [digits, setDigits] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [countdown, setCountdown] = useState(RESEND_SECONDS);
+  const [hasConfirmation, setHasConfirmation] = useState(true);
+  const [slowVerifyHint, setSlowVerifyHint] = useState(false);
   const [resentNotice, setResentNotice] = useState<string | null>(null);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const submittingRef = useRef(false);
 
   const isFirebasePhone = pendingOtpProvider === "firebase";
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
+
+  useEffect(() => {
+    const confirmed = !isFirebasePhone || hasActiveFirebaseConfirmation(pendingIdentifier);
+    setHasConfirmation(confirmed);
+    setCountdown(readInitialCountdown(confirmed, isFirebasePhone));
+  }, [isFirebasePhone, pendingIdentifier]);
+
+  useEffect(() => {
+    if (!loading) {
+      setSlowVerifyHint(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowVerifyHint(true), 2000);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -60,7 +104,8 @@ export default function VerifyPage() {
 
   const submitCode = useCallback(
     async (code: string) => {
-      if (!pendingIdentifier || code.length !== OTP_LENGTH) return;
+      if (!pendingIdentifier || code.length !== OTP_LENGTH || submittingRef.current) return;
+      submittingRef.current = true;
       clearError();
       setResentNotice(null);
       try {
@@ -68,10 +113,35 @@ export default function VerifyPage() {
         router.push(res.isNewUser ? "/profile" : "/chats");
       } catch {
         // Error displayed from store
+      } finally {
+        submittingRef.current = false;
       }
     },
     [pendingIdentifier, clearError, verifyOtp, router]
   );
+
+  useEffect(() => {
+    if (!isFirebasePhone || !pendingIdentifier || typeof window === "undefined") return;
+    if (!("OTPCredential" in window) || !("credentials" in navigator)) return;
+
+    const ac = new AbortController();
+    const creds = navigator.credentials as unknown as OtpNavigatorCredentials;
+    creds
+      .get({ otp: { transport: ["sms"] }, signal: ac.signal })
+      .then((otp) => {
+        if (otp?.code) {
+          const clean = extractOtpDigits(otp.code);
+          if (clean.length === OTP_LENGTH) {
+            setDigits(clean.split(""));
+            void submitCode(clean);
+          }
+        }
+      })
+      .catch(() => {
+        // User dismissed or WebOTP timed out
+      });
+    return () => ac.abort();
+  }, [isFirebasePhone, pendingIdentifier, submitCode]);
 
   function handleDigitChange(index: number, raw: string) {
     const clean = raw.replace(/\D/g, "");
@@ -102,7 +172,7 @@ export default function VerifyPage() {
   }
 
   function applyCodeString(raw: string, startIndex = 0) {
-    const clean = raw.replace(/\D/g, "").slice(0, OTP_LENGTH);
+    const clean = extractOtpDigits(raw);
     if (!clean) return;
     const next = [...digits];
     for (let i = 0; i < clean.length && startIndex + i < OTP_LENGTH; i += 1) {
@@ -147,6 +217,7 @@ export default function VerifyPage() {
     setResentNotice(null);
     try {
       await requestOtp(pendingIdentifier, "recaptcha-container");
+      setHasConfirmation(true);
       setDigits(Array(OTP_LENGTH).fill(""));
       setCountdown(RESEND_SECONDS);
       setResentNotice(
@@ -169,7 +240,7 @@ export default function VerifyPage() {
   }
 
   const formattedTimer = `00:${String(countdown).padStart(2, "0")}`;
-  const lostSessionOnRefresh = isFirebasePhone && !hasActiveFirebaseConfirmation();
+  const lostSessionOnRefresh = isFirebasePhone && !hasConfirmation;
 
   return (
     <AuthCard>
@@ -207,6 +278,7 @@ export default function VerifyPage() {
               }}
               type="text"
               inputMode="numeric"
+              autoComplete={idx === 0 ? "one-time-code" : "off"}
               maxLength={6}
               autoFocus={idx === 0}
               aria-label={`OTP digit ${idx + 1}`}
@@ -226,7 +298,14 @@ export default function VerifyPage() {
 
       <div className="mt-5 flex flex-col items-center gap-3 min-h-[40px]">
         {loading ? (
-          <Loader2 className="h-6 w-6 animate-spin text-accent" />
+          <div className="flex flex-col items-center gap-2">
+            <Loader2 className="h-6 w-6 animate-spin text-accent" />
+            {slowVerifyHint && (
+              <p className="text-xs text-text-secondary text-center">
+                Connecting to server and signing you in...
+              </p>
+            )}
+          </div>
         ) : (
           !isFirebasePhone && (
             <Button
@@ -245,7 +324,7 @@ export default function VerifyPage() {
         {error && <p className="text-xs text-[var(--color-danger-text)] text-center">{error}</p>}
         {!error && lostSessionOnRefresh && (
           <p className="text-xs text-amber-500 text-center">
-            Verification session cleared on refresh. Wait for the timer to resend or go back.
+            SMS session expired. Tap Resend Code below to receive a fresh code.
           </p>
         )}
         {resentNotice && !error && (

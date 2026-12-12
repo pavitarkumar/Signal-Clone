@@ -16,7 +16,7 @@ def verify_firebase_id_token(token: str, project_id: str) -> dict[str, Any]:
         token,
         _GOOGLE_REQUEST,
         audience=project_id,
-        clock_skew_in_seconds=5,
+        clock_skew_in_seconds=30,
     )
     phone = claims.get("phone_number")
     if not isinstance(phone, str) or not phone.strip():

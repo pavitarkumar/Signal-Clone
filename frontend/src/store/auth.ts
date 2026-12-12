@@ -5,6 +5,7 @@ import { ApiError, authApi, getStoredToken, setStoredToken } from "@/lib/api";
 import {
   clearFirebaseOtpSession,
   confirmFirebasePhoneOtp,
+  markFirebaseSessionConsumed,
   sendFirebasePhoneOtp,
 } from "@/lib/firebase";
 import { registerUnauthorizedHandler } from "@/lib/sessionEvents";
@@ -19,6 +20,7 @@ function resetChatCaches(): void {
 
 export const PENDING_ID_KEY = "signal_clone_pending_identifier";
 export const PENDING_PROVIDER_KEY = "signal_clone_pending_provider";
+export const PENDING_RESEND_UNTIL_KEY = "signal_clone_pending_resend_until";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -73,9 +75,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (id) {
         window.sessionStorage.setItem(PENDING_ID_KEY, id);
         window.sessionStorage.setItem(PENDING_PROVIDER_KEY, provider);
+        window.sessionStorage.setItem(PENDING_RESEND_UNTIL_KEY, String(Date.now() + 60_000));
       } else {
         window.sessionStorage.removeItem(PENDING_ID_KEY);
         window.sessionStorage.removeItem(PENDING_PROVIDER_KEY);
+        window.sessionStorage.removeItem(PENDING_RESEND_UNTIL_KEY);
       }
     }
     set({ pendingIdentifier: id, pendingOtpProvider: provider });
@@ -182,10 +186,35 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const provider = get().pendingOtpProvider;
-      const res =
-        provider === "firebase"
-          ? await authApi.verifyFirebase(await confirmFirebasePhoneOtp(code))
-          : await authApi.verifyOtp(identifier, code);
+      let res;
+      if (provider === "firebase") {
+        const idToken = await confirmFirebasePhoneOtp(code, identifier);
+        const retryDelays = [1500, 3000];
+        let lastErr: unknown = null;
+        for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+          try {
+            res = await authApi.verifyFirebase(idToken);
+            lastErr = null;
+            break;
+          } catch (err) {
+            lastErr = err;
+            if (err instanceof ApiError && (err.status === 401 || err.status === 422)) {
+              break;
+            }
+            if (attempt < retryDelays.length) {
+              await sleep(retryDelays[attempt]);
+            }
+          }
+        }
+        if (!res) {
+          throw lastErr instanceof Error
+            ? lastErr
+            : new Error("Could not finish sign in. Tap Verify to retry.");
+        }
+        markFirebaseSessionConsumed();
+      } else {
+        res = await authApi.verifyOtp(identifier, code);
+      }
 
       resetChatCaches();
       setStoredToken(res.access_token);
