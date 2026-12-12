@@ -25,6 +25,7 @@ MAX_GROUP_CALL_PARTICIPANTS = 5
 class GroupCallParticipant:
     user_id: int
     display_name: str
+    username: str | None
     avatar_url: str | None
     ws: WebSocket
     joined_seq: int
@@ -55,6 +56,7 @@ class GroupCallRoom:
             {
                 "user_id": p.user_id,
                 "display_name": p.display_name,
+                "username": p.username,
                 "avatar_url": p.avatar_url,
                 "muted": p.muted,
                 "camera_off": p.camera_off,
@@ -127,13 +129,20 @@ class GroupCallCoordinator:
         if event_type == "gcall.media":
             await self._handle_media_toggle(user, data)
             return
+        if event_type == "gcall.spotlight":
+            await self._handle_spotlight(user, data)
+            return
         if event_type in ("gcall.offer", "gcall.answer", "gcall.ice"):
             await self._handle_relay(websocket, user, event_type, data)
 
     def _check_user_busy_any(self, user_id: int) -> bool:
+        from app.realtime.link_calls import link_call_coordinator
+
         if user_id in self._user_conv:
             return True
         if self._is_direct_busy is not None and self._is_direct_busy(user_id):
+            return True
+        if link_call_coordinator.is_user_busy(user_id):
             return True
         return False
 
@@ -166,6 +175,7 @@ class GroupCallCoordinator:
             member_ids = get_active_member_ids(db, conv_id)
             user_row = db.get(User, user.id)
             display_name = user_label(user_row)
+            username = user_row.username if user_row else None
             avatar_url = user_row.avatar_url if user_row else None
             group_title = conv.name or "Group"
 
@@ -209,6 +219,7 @@ class GroupCallCoordinator:
             room.participants[user.id] = GroupCallParticipant(
                 user_id=user.id,
                 display_name=display_name,
+                username=username,
                 avatar_url=avatar_url,
                 ws=websocket,
                 joined_seq=seq,
@@ -275,6 +286,7 @@ class GroupCallCoordinator:
             member_ids = get_active_member_ids(db, conv_id)
             user_row = db.get(User, user.id)
             display_name = user_label(user_row)
+            username = user_row.username if user_row else None
             avatar_url = user_row.avatar_url if user_row else None
 
         async with self._lock:
@@ -335,14 +347,16 @@ class GroupCallCoordinator:
                 (p.user_id, p.ws) for p in room.participants.values()
             ]
             seq = room.next_seq()
+            join_camera_off = (room.call_type == "audio") or (data.get("call_type") == "audio")
             participant = GroupCallParticipant(
                 user_id=user.id,
                 display_name=display_name,
+                username=username,
                 avatar_url=avatar_url,
                 ws=websocket,
                 joined_seq=seq,
                 muted=False,
-                camera_off=(room.call_type == "audio"),
+                camera_off=join_camera_off,
             )
             room.participants[user.id] = participant
             self._user_conv[user.id] = conv_id
@@ -362,6 +376,7 @@ class GroupCallCoordinator:
                 "participant": {
                     "user_id": participant.user_id,
                     "display_name": participant.display_name,
+                    "username": participant.username,
                     "avatar_url": participant.avatar_url,
                     "muted": participant.muted,
                     "camera_off": participant.camera_off,
@@ -413,6 +428,30 @@ class GroupCallCoordinator:
         for target_ws in targets:
             try:
                 await target_ws.send_json(build_event("gcall.media", media_payload))
+            except Exception:
+                pass
+
+    async def _handle_spotlight(self, user: User, data: dict) -> None:
+        conv_id = self._user_conv.get(user.id)
+        if conv_id is None:
+            return
+        target_user_id = data.get("target_user_id")
+        if target_user_id is not None and not isinstance(target_user_id, int):
+            return
+        async with self._lock:
+            room = self._rooms.get(conv_id)
+            if room is None or user.id not in room.participants:
+                return
+            targets = [p.ws for uid, p in room.participants.items() if uid != user.id]
+            payload = {
+                "call_id": room.call_id,
+                "conversation_id": conv_id,
+                "viewer_user_id": user.id,
+                "target_user_id": target_user_id,
+            }
+        for target_ws in targets:
+            try:
+                await target_ws.send_json(build_event("gcall.spotlight", payload))
             except Exception:
                 pass
 

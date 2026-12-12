@@ -355,3 +355,46 @@ def test_concurrent_join_at_four_admits_one_rejects_sixth_and_mesh_relays(tmp_pa
         asyncio.run(_run_race())
         assert [tok for tok in (maya_tok, kai_tok, paige_tok, michael_tok, katie_tok, ben_tok)]
 
+
+def test_same_user_cannot_join_twice_from_two_devices(tmp_path):
+    with _setup(tmp_path) as (client, _):
+        pav_tok, _pav_id = _login(client, "pavitar")
+        maya_tok, maya_id = _login(client, "maya")
+
+        grp = client.post(
+            "/conversations/group",
+            headers={"Authorization": f"Bearer {pav_tok}"},
+            json={"name": "Two Devices Guard", "member_ids": [maya_id]},
+        ).json()
+        grp_id = grp["id"]
+
+        with (
+            client.websocket_connect("/ws") as ws_pav_1,
+            client.websocket_connect("/ws") as ws_pav_2,
+            client.websocket_connect("/ws") as ws_maya,
+        ):
+            ws_pav_1.send_json({"type": "auth", "token": pav_tok})
+            ws_pav_2.send_json({"type": "auth", "token": pav_tok})
+            ws_maya.send_json({"type": "auth", "token": maya_tok})
+            for ws in (ws_pav_1, ws_pav_2, ws_maya):
+                _recv_event(ws, "auth.ok")
+
+            # Device 1 (Pavitar) starts call -> 1 participant
+            ws_pav_1.send_json({"type": "gcall.start", "data": {"conversation_id": grp_id, "call_type": "video"}})
+            j1 = _recv_event(ws_pav_1, "gcall.joined")
+            call_id = j1["data"]["call_id"]
+            assert len(j1["data"]["participants"]) == 1
+
+            # Device 2 (same Pavitar account) attempts join -> blocked with already_joined
+            ws_pav_2.send_json({"type": "gcall.join", "data": {"conversation_id": grp_id}})
+            err_dup = _recv_event(ws_pav_2, "gcall.error")
+            assert err_dup["data"]["reason"] == "already_joined"
+
+            # Device 2 disconnecting must NOT drop Device 1's active call
+            ws_pav_2.close()
+            ws_maya.send_json({"type": "gcall.join", "data": {"conversation_id": grp_id}})
+            j_maya = _recv_event(ws_maya, "gcall.joined", lambda d: d["call_id"] == call_id)
+            assert len(j_maya["data"]["participants"]) == 2
+            assert len({p["user_id"] for p in j_maya["data"]["participants"]}) == 2
+
+

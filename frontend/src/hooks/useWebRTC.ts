@@ -5,6 +5,7 @@ import { showToast } from "@/components/ui/Toast";
 import { callsApi } from "@/lib/api";
 import { signalSocket } from "@/lib/socket";
 import { acquireCallMedia, extractCandidateType, stopMediaStream } from "@/lib/webrtc";
+import { isTrackFrontCamera } from "@/lib/mediaDevices";
 import type { CallStatus, CallType, ConversationItemData, IceServerConfig } from "@/types/chat";
 
 export interface CallSessionView {
@@ -19,6 +20,8 @@ export interface CallSessionView {
   hasRemoteVideo: boolean;
   muted: boolean;
   cameraOff: boolean;
+  isFrontCamera: boolean;
+  reconnecting: boolean;
   durationSeconds: number;
 }
 
@@ -190,8 +193,8 @@ export function useWebRTC(currentUserId: number | null) {
           disconnectGraceRef.current = null;
         }
         iceRestartTriedRef.current = false;
-        if (callRef.current && callRef.current.status !== "active") {
-          syncCall({ ...callRef.current, status: "active" });
+        if (callRef.current && (callRef.current.status !== "active" || callRef.current.reconnecting)) {
+          syncCall({ ...callRef.current, status: "active", reconnecting: false });
           if (durationTimerRef.current === null) {
             durationTimerRef.current = window.setInterval(() => {
               if (!callRef.current || callRef.current.status !== "active") return;
@@ -207,6 +210,7 @@ export function useWebRTC(currentUserId: number | null) {
       const handleTemporaryDisconnect = (source: string) => {
         const curr = callRef.current;
         if (!curr) return;
+        syncCall({ ...curr, reconnecting: true });
         console.info("[WebRTC] Temporary disconnect detected", { source, role: curr.role });
         if (!iceRestartTriedRef.current && curr.role === "caller") {
           iceRestartTriedRef.current = true;
@@ -347,6 +351,8 @@ export function useWebRTC(currentUserId: number | null) {
           hasRemoteVideo: false,
           muted: false,
           cameraOff: effectiveType === "audio",
+          isFrontCamera: isTrackFrontCamera(stream.getVideoTracks()[0], true),
+          reconnecting: false,
           durationSeconds: 0,
         });
         iceServersRef.current = servers;
@@ -376,6 +382,8 @@ export function useWebRTC(currentUserId: number | null) {
         callType: effectiveType,
         hasLocalVideo: stream.getVideoTracks().length > 0,
         cameraOff: effectiveType === "audio",
+        isFrontCamera: isTrackFrontCamera(stream.getVideoTracks()[0], true),
+        reconnecting: false,
       });
       signalSocket.send("call.accept", { call_id: curr.callId });
     } catch (err) {
@@ -407,6 +415,25 @@ export function useWebRTC(currentUserId: number | null) {
     });
     syncCall({ ...curr, muted: nextMuted });
   }, [syncCall]);
+
+  const replaceLocalStream = useCallback((nextStream: MediaStream) => {
+    localStreamRef.current = nextStream;
+    setLocalStream(nextStream);
+  }, []);
+
+  const setIsFrontCamera = useCallback(
+    (isFrontCamera: boolean) => {
+      if (callRef.current) {
+        syncCall({ ...callRef.current, isFrontCamera });
+      }
+    },
+    [syncCall]
+  );
+
+  const getPeerConnections = useCallback(
+    () => (pcRef.current ? [pcRef.current] : []),
+    []
+  );
 
   const toggleCamera = useCallback(() => {
     const curr = callRef.current;
@@ -450,6 +477,8 @@ export function useWebRTC(currentUserId: number | null) {
           hasRemoteVideo: false,
           muted: false,
           cameraOff: event.data.call_type === "audio",
+          isFrontCamera: true,
+          reconnecting: false,
           durationSeconds: 0,
         });
         return;
@@ -566,9 +595,18 @@ export function useWebRTC(currentUserId: number | null) {
 
     const unsubStatus = signalSocket.onStatusChange((status) => {
       const curr = callRef.current;
-      if (status === "disconnected" && curr && (curr.status === "outgoing" || curr.status === "incoming")) {
-        showToast("Signaling disconnected — call ended", "info");
-        cleanupCall();
+      if (status === "disconnected" && curr) {
+        if (curr.status === "outgoing" || curr.status === "incoming") {
+          showToast("Signaling disconnected — call ended", "info");
+          cleanupCall();
+        } else {
+          syncCall({ ...curr, reconnecting: true });
+        }
+      } else if (status === "connected" && curr && curr.reconnecting) {
+        const pcState = pcRef.current?.iceConnectionState;
+        if (pcState !== "disconnected") {
+          syncCall({ ...curr, reconnecting: false });
+        }
       }
     });
 
@@ -601,5 +639,8 @@ export function useWebRTC(currentUserId: number | null) {
     endCall,
     toggleMute,
     toggleCamera,
+    replaceLocalStream,
+    setIsFrontCamera,
+    getPeerConnections,
   };
 }
