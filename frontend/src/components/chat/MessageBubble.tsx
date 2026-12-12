@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, RotateCcw } from "lucide-react";
+import { AlertCircle, Reply, RotateCcw } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { StatusTicks } from "@/components/chat/StatusTicks";
 import { formatMessageTime, getSenderColor } from "@/lib/format";
@@ -12,6 +12,10 @@ interface MessageBubbleProps {
   isGroup: boolean;
   isFirstInGroup: boolean;
   isLastInGroup: boolean;
+  isActionsOpen?: boolean;
+  onToggleActions?: (messageId: number) => void;
+  onReply?: (message: MessageData) => void;
+  onJumpToMessage?: (messageId: number) => void;
   onRetry?: (clientId: string) => void;
 }
 
@@ -33,6 +37,10 @@ export function MessageBubble({
   isGroup,
   isFirstInGroup,
   isLastInGroup,
+  isActionsOpen = false,
+  onToggleActions,
+  onReply,
+  onJumpToMessage,
   onRetry,
 }: MessageBubbleProps) {
   if (message.type === "system") {
@@ -47,11 +55,23 @@ export function MessageBubble({
 
   const radiusCls = bubbleRadius(isOwn, isFirstInGroup, isLastInGroup);
   const spacingCls = isFirstInGroup ? "mt-3" : "mt-0.5";
+  const canInteract = message.id > 0 && !message.sendFailed;
+  const replyPreviewLabel = message.reply_to
+    ? message.reply_to.body?.trim() ||
+      (message.reply_to.type === "image"
+        ? "Photo"
+        : message.reply_to.type === "file"
+          ? "Attachment"
+          : "Message")
+    : null;
 
   return (
-    <div className={`flex flex-col ${isOwn ? "items-end" : "items-start"} ${spacingCls}`}>
+    <div
+      data-message-id={message.id}
+      className={`group flex flex-col ${isOwn ? "items-end" : "items-start"} ${spacingCls}`}
+    >
       <div
-        className={`flex items-end gap-2 max-w-[80%] md:max-w-[68%] ${
+        className={`flex items-end gap-1.5 w-full ${
           isOwn ? "flex-row-reverse" : "flex-row"
         }`}
       >
@@ -69,7 +89,12 @@ export function MessageBubble({
         )}
 
         <div
-          className={`px-3.5 py-2 text-[14px] leading-[1.4] break-words [overflow-wrap:anywhere] ${radiusCls} ${
+          onClick={(e) => {
+            if (!canInteract || !onToggleActions) return;
+            if ((e.target as HTMLElement).closest("button,a")) return;
+            onToggleActions(message.id);
+          }}
+          className={`max-w-[80%] md:max-w-[68%] px-3.5 py-2 text-[14px] leading-[1.4] break-words [overflow-wrap:anywhere] ${radiusCls} ${
             isOwn
               ? message.sendFailed
                 ? "bg-red-600 text-white"
@@ -86,6 +111,43 @@ export function MessageBubble({
             </p>
           )}
 
+          {message.reply_to ? (
+            <button
+              type="button"
+              onClick={() => onJumpToMessage?.(message.reply_to!.id)}
+              className={`w-full text-left mb-1.5 rounded-lg px-2.5 py-1.5 border-l-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                isOwn
+                  ? "bg-white/15 hover:bg-white/25 border-white/80 text-white"
+                  : "bg-bg-window/75 hover:bg-bg-window border-accent text-text-primary"
+              }`}
+            >
+              <p
+                className={`text-[11px] font-semibold truncate ${
+                  isOwn ? "text-white" : "text-accent"
+                }`}
+              >
+                {message.reply_to.sender_name}
+              </p>
+              <p
+                className={`text-[11px] truncate ${
+                  isOwn ? "text-white/85" : "text-text-secondary"
+                }`}
+              >
+                {replyPreviewLabel}
+              </p>
+            </button>
+          ) : message.reply_to_id !== null ? (
+            <div
+              className={`mb-1.5 rounded-lg px-2.5 py-1 border-l-2 text-[11px] italic ${
+                isOwn
+                  ? "bg-white/10 border-white/50 text-white/75"
+                  : "bg-bg-window/60 border-divider text-text-secondary"
+              }`}
+            >
+              Original message unavailable
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
             <span className="whitespace-pre-wrap">{message.body ?? ""}</span>
             <span
@@ -100,7 +162,42 @@ export function MessageBubble({
             </span>
           </div>
         </div>
+
+        {canInteract && onReply && (
+          <div className="hidden md:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+            <button
+              type="button"
+              onClick={() => onReply(message)}
+              aria-label="Reply to message"
+              title="Reply"
+              className="h-7 w-7 rounded-full inline-flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Reply className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </div>
+
+      {canInteract && isActionsOpen && onReply && (
+        <div
+          className={`flex md:hidden items-center gap-1.5 mt-1 z-20 ${
+            !isOwn && isGroup ? "ml-9" : ""
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              onReply(message);
+              onToggleActions?.(message.id);
+            }}
+            aria-label="Reply to message"
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-bg-sidebar border border-divider px-3.5 text-xs font-medium text-text-primary shadow-sm active:bg-bg-hover"
+          >
+            <Reply className="h-4 w-4 text-accent" />
+            <span>Reply</span>
+          </button>
+        </div>
+      )}
 
       {isOwn && message.sendFailed && (
         <div className="flex items-center gap-1.5 mt-1 text-xs text-red-600">

@@ -7,13 +7,14 @@ import { MessageList } from "@/components/chat/MessageList";
 import { GroupInfoPanel } from "@/components/group/GroupInfoPanel";
 import { RelayLogo } from "@/components/ui/RelayLogo";
 import type { ConversationMessagesBucket } from "@/store/messages";
-import type { ConversationItemData, TypingUserInfo } from "@/types/chat";
+import type { ConversationItemData, MessageData, TypingUserInfo } from "@/types/chat";
 
 interface ChatPaneProps {
   conversation: ConversationItemData | null;
   currentUserId: number;
   bucket: ConversationMessagesBucket | undefined;
   typingUsers: TypingUserInfo[];
+  replyTo?: MessageData | null;
   showGroupInfo: boolean;
   groupVersion: number;
   onToggleGroupInfo: () => void;
@@ -23,6 +24,8 @@ interface ChatPaneProps {
   onRetryMessages: () => void;
   onSendMessage: (body: string) => void;
   onRetrySend: (clientId: string) => void;
+  onReplyMessage?: (message: MessageData) => void;
+  onCancelReply?: () => void;
   onTypingStart: () => void;
   onTypingStop: () => void;
   onStartVoiceCall?: () => void;
@@ -35,6 +38,7 @@ export function ChatPane({
   currentUserId,
   bucket,
   typingUsers,
+  replyTo = null,
   showGroupInfo,
   groupVersion,
   onToggleGroupInfo,
@@ -44,6 +48,8 @@ export function ChatPane({
   onRetryMessages,
   onSendMessage,
   onRetrySend,
+  onReplyMessage,
+  onCancelReply,
   onTypingStart,
   onTypingStop,
   onStartVoiceCall,
@@ -102,6 +108,7 @@ export function ChatPane({
           onLoadOlder={onLoadOlder}
           onRetryLoad={onRetryMessages}
           onRetrySend={onRetrySend}
+          onReply={isGroup && !conversation.is_member ? undefined : onReplyMessage}
         />
 
         {isGroup && !conversation.is_member ? (
@@ -111,6 +118,8 @@ export function ChatPane({
         ) : (
           <Composer
             conversationId={conversation.id}
+            replyTo={replyTo}
+            onCancelReply={onCancelReply}
             onSend={onSendMessage}
             onTypingStart={onTypingStart}
             onTypingStop={onTypingStop}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { TypingIndicator } from "@/components/chat/TypingIndicator";
@@ -20,6 +20,7 @@ interface MessageListProps {
   onLoadOlder: () => void;
   onRetryLoad: () => void;
   onRetrySend: (clientId: string) => void;
+  onReply?: (message: MessageData) => void;
 }
 
 export function MessageList({
@@ -35,6 +36,7 @@ export function MessageList({
   onLoadOlder,
   onRetryLoad,
   onRetrySend,
+  onReply,
 }: MessageListProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastConvRef = useRef<number | null>(null);
@@ -42,6 +44,23 @@ export function MessageList({
   const isNearBottomRef = useRef(true);
   const lastTailKeyRef = useRef<string | null>(null);
   const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
+  const [activeMessageId, setActiveMessageId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setActiveMessageId(null);
+  }, [conversationId]);
+
+  function handleJumpToMessage(messageId: number) {
+    const container = containerRef.current;
+    if (!container) return;
+    const target = container.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.add("ring-2", "ring-accent/60", "rounded-2xl");
+    window.setTimeout(() => {
+      target.classList.remove("ring-2", "ring-accent/60", "rounded-2xl");
+    }, 1200);
+  }
 
   if (lastConvRef.current !== conversationId) {
     lastConvRef.current = conversationId;
@@ -202,6 +221,15 @@ export function MessageList({
               isGroup={isGroup}
               isFirstInGroup={isFirstInGroup}
               isLastInGroup={isLastInGroup}
+              isActionsOpen={activeMessageId === msg.id}
+              onToggleActions={(id) =>
+                setActiveMessageId((prevId) => (prevId === id ? null : id))
+              }
+              onReply={(targetMsg) => {
+                setActiveMessageId(null);
+                onReply?.(targetMsg);
+              }}
+              onJumpToMessage={handleJumpToMessage}
               onRetry={onRetrySend}
             />
           </Fragment>

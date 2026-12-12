@@ -12,7 +12,13 @@ from app.models import (
     Reaction,
     User,
 )
-from app.schemas.message import CreateMessageIn, MessageOut, MessagesPageOut, ReactionSummary
+from app.schemas.message import (
+    CreateMessageIn,
+    MessageOut,
+    MessagesPageOut,
+    ReactionSummary,
+    ReplyPreviewOut,
+)
 from app.services.auth_service import AuthServiceError
 from app.services.conversation_service import (
     compute_receipt_status,
@@ -40,13 +46,30 @@ def next_conv_timestamp(db: Session, conversation_id: int) -> datetime:
     return now
 
 
-def serialize_messages(db: Session, rows: list[Message]) -> list[MessageOut]:
+def serialize_messages(
+    db: Session,
+    rows: list[Message],
+    visible_since: datetime | None = None,
+) -> list[MessageOut]:
     """Hydrate Message ORM rows into MessageOut payloads with batch queries."""
     if not rows:
         return []
 
     msg_ids = [m.id for m in rows]
-    sender_ids = list({m.sender_id for m in rows})
+    reply_ids = list({m.reply_to_id for m in rows if m.reply_to_id is not None})
+    reply_msgs_by_id: dict[int, Message] = {}
+    if reply_ids:
+        now_check = utcnow()
+        for rm in db.scalars(select(Message).where(Message.id.in_(reply_ids))).all():
+            if rm.expires_at is not None and _as_utc(rm.expires_at) <= now_check:
+                continue
+            if visible_since is not None and _as_utc(rm.created_at) < _as_utc(visible_since):
+                continue
+            reply_msgs_by_id[rm.id] = rm
+
+    sender_ids = list(
+        {m.sender_id for m in rows} | {rm.sender_id for rm in reply_msgs_by_id.values()}
+    )
 
     users_by_id = {
         u.id: u for u in db.scalars(select(User).where(User.id.in_(sender_ids))).all()
@@ -70,6 +93,18 @@ def serialize_messages(db: Session, rows: list[Message]) -> list[MessageOut]:
             ReactionSummary(emoji=emoji, count=len(uids), user_ids=uids)
             for emoji, uids in rx_map.items()
         ]
+        ref = reply_msgs_by_id.get(msg.reply_to_id) if msg.reply_to_id is not None else None
+        reply_preview = (
+            ReplyPreviewOut(
+                id=ref.id,
+                sender_id=ref.sender_id,
+                sender_name=user_label(users_by_id.get(ref.sender_id)),
+                type=ref.type,
+                body=ref.body,
+            )
+            if ref is not None and ref.conversation_id == msg.conversation_id
+            else None
+        )
         items.append(
             MessageOut(
                 id=msg.id,
@@ -81,6 +116,7 @@ def serialize_messages(db: Session, rows: list[Message]) -> list[MessageOut]:
                 type=msg.type,
                 body=msg.body,
                 reply_to_id=msg.reply_to_id,
+                reply_to=reply_preview,
                 created_at=msg.created_at,
                 expires_at=msg.expires_at,
                 status=status,  # type: ignore[arg-type]
@@ -113,7 +149,7 @@ def list_messages_page(
     rows = list(db.scalars(stmt.order_by(Message.id.desc()).limit(page_size + 1)).all())
     has_more = len(rows) > page_size
     page_rows = list(reversed(rows[:page_size]))
-    items = serialize_messages(db, page_rows)
+    items = serialize_messages(db, page_rows, visible_since=my_member.joined_at)
     next_before = items[0].id if has_more and items else None
     return MessagesPageOut(items=items, next_before=next_before, has_more=has_more)
 
@@ -141,6 +177,34 @@ def create_message(
         if existing.conversation_id != conversation_id:
             raise AuthServiceError("client_id already used in another conversation", 409)
         return serialize_messages(db, [existing])[0], member_ids, False
+
+    if payload.reply_to_id is not None:
+        sender_member = db.scalar(
+            select(ConversationMember).where(
+                ConversationMember.conversation_id == conversation_id,
+                ConversationMember.user_id == sender_id,
+                ConversationMember.left_at.is_(None),
+            )
+        )
+        target_msg = db.scalar(
+            select(Message).where(
+                Message.id == payload.reply_to_id,
+                Message.conversation_id == conversation_id,
+            )
+        )
+        now_check = utcnow()
+        if (
+            target_msg is None
+            or (
+                sender_member is not None
+                and _as_utc(target_msg.created_at) < _as_utc(sender_member.joined_at)
+            )
+            or (
+                target_msg.expires_at is not None
+                and _as_utc(target_msg.expires_at) <= now_check
+            )
+        ):
+            raise AuthServiceError("Reply target not found in this conversation", 404)
 
     now = next_conv_timestamp(db, conversation_id)
     msg = Message(

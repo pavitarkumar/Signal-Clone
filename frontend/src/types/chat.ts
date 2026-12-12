@@ -56,6 +56,14 @@ export interface ReactionSummary {
   user_ids: number[];
 }
 
+export interface ReplyPreviewData {
+  id: number;
+  sender_id: number;
+  sender_name: string;
+  type: string;
+  body: string | null;
+}
+
 export interface MessageData {
   id: number;
   conversation_id: number;
@@ -66,6 +74,7 @@ export interface MessageData {
   type: string;
   body: string | null;
   reply_to_id: number | null;
+  reply_to?: ReplyPreviewData | null;
   created_at: string;
   expires_at: string | null;
   status: MessageStatus;

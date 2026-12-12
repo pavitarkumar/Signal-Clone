@@ -76,7 +76,8 @@ interface MessagesState {
     convId: number,
     user: User,
     body: string,
-    onOptimisticCreated?: (msg: MessageData) => void
+    onOptimisticCreated?: (msg: MessageData) => void,
+    replyTo?: MessageData | null
   ) => Promise<MessageData | null>;
   retrySendMessage: (convId: number, clientId: string) => Promise<MessageData | null>;
   receiveWsMessage: (msg: MessageData) => void;
@@ -199,7 +200,7 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
     }
   },
 
-  sendMessageOptimistic: async (convId, user, body, onOptimisticCreated) => {
+  sendMessageOptimistic: async (convId, user, body, onOptimisticCreated, replyTo) => {
     const clean = body.trim();
     if (!clean) return null;
 
@@ -213,7 +214,16 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
       client_id: clientId,
       type: "text",
       body: clean,
-      reply_to_id: null,
+      reply_to_id: replyTo?.id ?? null,
+      reply_to: replyTo
+        ? {
+            id: replyTo.id,
+            sender_id: replyTo.sender_id,
+            sender_name: replyTo.sender_name,
+            type: replyTo.type,
+            body: replyTo.body,
+          }
+        : null,
       created_at: new Date().toISOString(),
       expires_at: null,
       status: "sending",
@@ -237,6 +247,7 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
         client_id: clientId,
         type: "text",
         body: clean,
+        reply_to_id: replyTo?.id ?? null,
       });
       set((state) => {
         const bucket = state.byConv[convId] ?? EMPTY_BUCKET;
@@ -292,6 +303,7 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
         client_id: clientId,
         type: target.type,
         body: target.body,
+        reply_to_id: target.reply_to_id,
       });
       set((state) => {
         const curr = state.byConv[convId] ?? EMPTY_BUCKET;

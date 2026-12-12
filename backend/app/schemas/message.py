@@ -13,6 +13,16 @@ class CreateMessageIn(BaseModel):
     reply_to_id: int | None = None
 
 
+class ReplyPreviewOut(BaseModel):
+    """Compact quoted preview of a replied-to message."""
+
+    id: int
+    sender_id: int
+    sender_name: str
+    type: str
+    body: str | None = None
+
+
 class ReactionSummary(BaseModel):
     emoji: str
     count: int
@@ -31,6 +41,7 @@ class MessageOut(BaseModel):
     type: str
     body: str | None = None
     reply_to_id: int | None = None
+    reply_to: ReplyPreviewOut | None = None
     created_at: UtcDatetime
     expires_at: UtcDatetime | None = None
     status: Literal["sent", "delivered", "read"] = "sent"

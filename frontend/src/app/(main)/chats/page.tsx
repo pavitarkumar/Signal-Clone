@@ -26,7 +26,7 @@ import { useAuthStore } from "@/store/auth";
 import { useConversationsStore } from "@/store/conversations";
 import { useMessagesStore } from "@/store/messages";
 import { useSettingsStore } from "@/store/settings";
-import type { ContactItem, ConversationItemData } from "@/types/chat";
+import type { ContactItem, ConversationItemData, MessageData } from "@/types/chat";
 
 export default function ChatsPage() {
   const router = useRouter();
@@ -71,6 +71,7 @@ export default function ChatsPage() {
   const [contactsModalOpen, setContactsModalOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [showGroupInfo, setShowGroupInfo] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<MessageData | null>(null);
 
   const socketStatus = useSocket(token, user && !isNewUser ? user.id : null);
   const webrtc = useWebRTC(user && !isNewUser ? user.id : null);
@@ -114,6 +115,7 @@ export default function ChatsPage() {
 
   useEffect(() => {
     setShowGroupInfo(false);
+    setReplyingTo(null);
     if (selectedId !== null) {
       void loadInitial(selectedId);
     }
@@ -323,6 +325,7 @@ export default function ChatsPage() {
                 typingUsers={
                   selectedConversation ? typingByConv[selectedConversation.id] ?? [] : []
                 }
+                replyTo={replyingTo}
                 showGroupInfo={showGroupInfo}
                 groupVersion={groupVersion}
                 onToggleGroupInfo={() => setShowGroupInfo((v) => !v)}
@@ -336,14 +339,24 @@ export default function ChatsPage() {
                 }}
                 onSendMessage={(body) => {
                   if (!selectedConversation) return;
-                  void sendMessageOptimistic(selectedConversation.id, user, body, (optMsg) => {
-                    applyOptimisticPreview(selectedConversation.id, optMsg);
-                  });
+                  const replySnapshot = replyingTo;
+                  setReplyingTo(null);
+                  void sendMessageOptimistic(
+                    selectedConversation.id,
+                    user,
+                    body,
+                    (optMsg) => {
+                      applyOptimisticPreview(selectedConversation.id, optMsg);
+                    },
+                    replySnapshot
+                  );
                 }}
                 onRetrySend={(clientId) => {
                   if (!selectedConversation) return;
                   void retrySendMessage(selectedConversation.id, clientId);
                 }}
+                onReplyMessage={(msg) => setReplyingTo(msg)}
+                onCancelReply={() => setReplyingTo(null)}
                 onTypingStart={handleTypingStart}
                 onTypingStop={handleTypingStop}
                 onStartVoiceCall={() => {

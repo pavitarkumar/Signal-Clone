@@ -1,10 +1,13 @@
 "use client";
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { Mic, Plus, SendHorizontal, Smile } from "lucide-react";
+import { Mic, Plus, SendHorizontal, Smile, X } from "lucide-react";
+import type { MessageData } from "@/types/chat";
 
 interface ComposerProps {
   conversationId: number;
+  replyTo?: MessageData | null;
+  onCancelReply?: () => void;
   onSend: (body: string) => void;
   onTypingStart: () => void;
   onTypingStop: () => void;
@@ -12,6 +15,8 @@ interface ComposerProps {
 
 export function Composer({
   conversationId,
+  replyTo = null,
+  onCancelReply,
   onSend,
   onTypingStart,
   onTypingStop,
@@ -36,6 +41,12 @@ export function Composer({
       onTypingStop();
     };
   }, [conversationId, onTypingStop]);
+
+  useEffect(() => {
+    if (replyTo) {
+      textareaRef.current?.focus();
+    }
+  }, [replyTo]);
 
   function resizeTextarea(el: HTMLTextAreaElement) {
     el.style.height = "auto";
@@ -91,6 +102,11 @@ export function Composer({
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Escape" && replyTo && onCancelReply) {
+      e.preventDefault();
+      onCancelReply();
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       submitDraft();
@@ -102,8 +118,39 @@ export function Composer({
     submitDraft();
   }
 
+  const replyPreview = replyTo
+    ? replyTo.body?.trim() ||
+      (replyTo.type === "image"
+        ? "Photo"
+        : replyTo.type === "file"
+          ? "Attachment"
+          : "Message")
+    : "";
+
   return (
     <div className="border-t border-divider bg-bg-window px-2.5 md:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:py-2.5 shrink-0">
+      {replyTo && (
+        <div className="flex items-center justify-between gap-2 mb-2 rounded-xl bg-bg-sidebar border border-divider/70 border-l-4 border-l-accent px-3 py-1.5">
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-semibold text-accent truncate">
+              Replying to {replyTo.sender_name}
+            </p>
+            <p className="text-xs text-text-secondary truncate">{replyPreview}</p>
+          </div>
+          {onCancelReply && (
+            <button
+              type="button"
+              onClick={onCancelReply}
+              aria-label="Cancel reply"
+              title="Cancel reply"
+              className="h-[44px] w-[44px] md:h-7 md:w-7 rounded-full inline-flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      )}
+
       {featureHint && (
         <p className="text-[11px] text-text-secondary mb-1.5 px-2">
           Attachments and emoji picker are planned in Phase 7.
