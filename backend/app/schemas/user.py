@@ -21,6 +21,16 @@ class UserOut(BaseModel):
 class UserProfileUpdate(BaseModel):
     """Fields allowed when updating own profile via PATCH /me."""
 
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "display_name": "Alex Demo",
+                "username": "alex_demo",
+                "about": "Testing Relay API",
+            }
+        }
+    )
+
     display_name: str | None = None
     username: str | None = None
     about: str | None = None

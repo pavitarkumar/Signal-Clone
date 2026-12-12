@@ -12,6 +12,7 @@ A full-stack real-time messaging web application inspired by Signal Desktop and 
 
 - **Web App (Vercel):** https://signal-clone-six-gamma.vercel.app
 - **API & WebSocket Server (Render):** https://signal-clone-sg7z.onrender.com (Health check: `/health`)
+- **Interactive API Docs (Swagger UI):** https://signal-clone-sg7z.onrender.com/docs (ReDoc: `/redoc`)
 
 ---
 
@@ -161,6 +162,8 @@ erDiagram
 ## API & WebSocket Overview
 
 ### REST Endpoints
+Interactive OpenAPI / Swagger UI is available at `/docs` (Live: `https://signal-clone-sg7z.onrender.com/docs`, Local: `http://127.0.0.1:8000/docs`) with built-in **BearerAuth** (`Authorize`) support.
+
 | Area | Endpoints | Auth & Notes |
 |---|---|---|
 | **Health** | `GET /health` | Public DB connectivity check |
@@ -213,7 +216,7 @@ python -m venv .venv
 copy .env.example .env
 .venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
-Open `http://127.0.0.1:8000/health` to confirm `{"status":"ok","db":"connected",...}`. On first boot against a missing/empty `.db` file, FastAPI automatically creates tables and seeds sample users/conversations.
+Open `http://127.0.0.1:8000/health` to confirm `{"status":"ok","db":"connected",...}` (or open `http://127.0.0.1:8000/docs` for Swagger UI). On first boot against a missing/empty `.db` file, FastAPI automatically creates tables and seeds sample users/conversations.
 
 Run all backend tests:
 ```powershell

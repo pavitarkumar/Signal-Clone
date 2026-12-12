@@ -1,10 +1,16 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.common import UtcDatetime
 
 
 class ContactCreateIn(BaseModel):
     """Add a contact by user_id or phone/username identifier."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {"identifier": "maya", "nickname": "Maya Demo"}
+        }
+    )
 
     user_id: int | None = None
     identifier: str | None = Field(default=None, max_length=64)

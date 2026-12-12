@@ -7,12 +7,19 @@ from app.core.deps import get_current_user
 from app.db.session import get_db
 from app.models.user import User
 from app.realtime.group_calls import group_call_coordinator
+from app.schemas.common import ActiveGroupCallsOut, IceServersOut, RESP_401
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/calls", tags=["calls"])
 
 
-@router.get("/ice-servers")
+@router.get(
+    "/ice-servers",
+    response_model=IceServersOut,
+    response_model_exclude_none=True,
+    summary="Get WebRTC STUN/TURN ICE server configuration",
+    responses={**RESP_401},
+)
 def get_ice_servers(_current_user: User = Depends(get_current_user)) -> dict[str, object]:
     """Return WebRTC STUN servers and optional authenticated TURN credentials."""
     ice_servers: list[dict] = []
@@ -32,7 +39,12 @@ def get_ice_servers(_current_user: User = Depends(get_current_user)) -> dict[str
     return {"ice_servers": ice_servers, "has_turn": has_turn}
 
 
-@router.get("/group-active")
+@router.get(
+    "/group-active",
+    response_model=ActiveGroupCallsOut,
+    summary="List active group calls across user's groups",
+    responses={**RESP_401},
+)
 def get_active_group_calls(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),

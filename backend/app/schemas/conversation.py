@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.common import UtcDatetime
 
@@ -7,11 +7,17 @@ from app.schemas.common import UtcDatetime
 class DirectConversationIn(BaseModel):
     """Request body to start or open a 1:1 conversation."""
 
+    model_config = ConfigDict(json_schema_extra={"example": {"user_id": 2}})
+
     user_id: int
 
 
 class CreateGroupIn(BaseModel):
     """Request body to create a group conversation."""
+
+    model_config = ConfigDict(
+        json_schema_extra={"example": {"name": "Weekend Study Group", "member_ids": [2, 3]}}
+    )
 
     name: str = Field(..., min_length=1, max_length=160)
     member_ids: list[int] = Field(default_factory=list)
@@ -20,11 +26,15 @@ class CreateGroupIn(BaseModel):
 class AddMembersIn(BaseModel):
     """Request body to add one or more users to a group."""
 
+    model_config = ConfigDict(json_schema_extra={"example": {"user_ids": [4]}})
+
     user_ids: list[int] = Field(..., min_length=1)
 
 
 class UpdateDisappearingIn(BaseModel):
     """Request body to set or disable disappearing messages timer."""
+
+    model_config = ConfigDict(json_schema_extra={"example": {"seconds": 300}})
 
     seconds: int | None = None
 
