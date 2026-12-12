@@ -180,3 +180,103 @@ def test_reactions_single_per_user_permissions_and_ws(tmp_path):
                 assert d1.status_code == 200
                 assert d1.json()["reactions"] == [{"emoji": "😂", "count": 1, "user_ids": [kai_id]}]
 
+
+def test_attachment_validation_limits_and_members_only_download(tmp_path):
+    with _setup(tmp_path) as (client, TestSession):
+        maya_h = _auth_headers(client, "maya")
+        kai_h = _auth_headers(client, "kai")
+        paige_h = _auth_headers(client, "paige")
+
+        with TestSession() as db:
+            kai_id = db.scalar(select(User.id).where(User.username == "kai"))
+
+        conv = client.post("/conversations/direct", headers=maya_h, json={"user_id": kai_id}).json()
+
+        # Reject spoofed PNG (HTML bytes with image/png mime)
+        spoofed = client.post(
+            "/uploads?kind=attachment",
+            headers=maya_h,
+            files={"file": ("evil.png", b"<html><script>alert(1)</script></html>", "image/png")},
+        )
+        assert spoofed.status_code == 400
+
+        # Reject SVG/HTML outright
+        svg = client.post(
+            "/uploads?kind=attachment",
+            headers=maya_h,
+            files={"file": ("vec.svg", b"<svg></svg>", "image/svg+xml")},
+        )
+        assert svg.status_code == 400
+
+        # Reject image > 5 MB
+        big_png = b"\x89PNG\r\n\x1a\n" + (b"0" * (5 * 1024 * 1024 + 16))
+        oversized_img = client.post(
+            "/uploads?kind=attachment",
+            headers=maya_h,
+            files={"file": ("huge.png", big_png, "image/png")},
+        )
+        assert oversized_img.status_code == 413
+
+        # Reject document > 10 MB
+        big_pdf = b"%PDF-1.4\n" + (b"0" * (10 * 1024 * 1024 + 16))
+        oversized_file = client.post(
+            "/uploads?kind=attachment",
+            headers=maya_h,
+            files={"file": ("huge.pdf", big_pdf, "application/pdf")},
+        )
+        assert oversized_file.status_code == 413
+
+        # Valid 1 KB PDF upload (allowed up to 10 MB)
+        up = client.post(
+            "/uploads?kind=attachment",
+            headers=maya_h,
+            files={"file": ("notes.pdf", b"%PDF-1.4\n%ok\n", "application/pdf")},
+        )
+        assert up.status_code == 200
+        up_json = up.json()
+        assert up_json["kind"] == "file"
+        assert up_json["upload_key"]
+        assert up_json["url"] == ""
+
+        # Attach using another user's upload_key must fail
+        hijack = client.post(
+            f"/conversations/{conv['id']}/messages",
+            headers=kai_h,
+            json={
+                "client_id": "att-hijack-1",
+                "type": "file",
+                "body": "",
+                "attachment": {"upload_key": up_json["upload_key"], "file_name": "notes.pdf"},
+            },
+        )
+        assert hijack.status_code == 400
+
+        # Valid attachment message without text caption
+        sent = client.post(
+            f"/conversations/{conv['id']}/messages",
+            headers=maya_h,
+            json={
+                "client_id": "att-ok-1",
+                "type": "file",
+                "body": "",
+                "attachment": {"upload_key": up_json["upload_key"], "file_name": "notes.pdf"},
+            },
+        )
+        assert sent.status_code == 200
+        data = sent.json()
+        assert data["type"] == "file"
+        assert len(data["attachments"]) == 1
+        att_url = data["attachments"][0]["url"]
+        assert att_url.startswith("/attachments/")
+
+        # Unauthenticated download rejected
+        assert client.get(att_url).status_code == 401
+        # Non-member rejected
+        assert client.get(att_url, headers=paige_h).status_code == 403
+        # Member downloads cleanly with nosniff header
+        dl = client.get(att_url, headers=kai_h)
+        assert dl.status_code == 200
+        assert dl.content == b"%PDF-1.4\n%ok\n"
+        assert dl.headers.get("x-content-type-options") == "nosniff"
+
+

@@ -3,7 +3,12 @@
 import { create } from "zustand";
 import { chatApi } from "@/lib/api";
 import type { User } from "@/types/auth";
-import type { MessageData, MessageStatus, ReactionSummary } from "@/types/chat";
+import type {
+  MessageData,
+  MessageStatus,
+  PendingAttachmentMeta,
+  ReactionSummary,
+} from "@/types/chat";
 
 export interface ConversationMessagesBucket {
   items: MessageData[];
@@ -77,7 +82,8 @@ interface MessagesState {
     user: User,
     body: string,
     onOptimisticCreated?: (msg: MessageData) => void,
-    replyTo?: MessageData | null
+    replyTo?: MessageData | null,
+    attachment?: PendingAttachmentMeta | null
   ) => Promise<MessageData | null>;
   retrySendMessage: (convId: number, clientId: string) => Promise<MessageData | null>;
   receiveWsMessage: (msg: MessageData) => void;
@@ -211,9 +217,9 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
     }
   },
 
-  sendMessageOptimistic: async (convId, user, body, onOptimisticCreated, replyTo) => {
+  sendMessageOptimistic: async (convId, user, body, onOptimisticCreated, replyTo, attachment) => {
     const clean = body.trim();
-    if (!clean) return null;
+    if (!clean && !attachment) return null;
 
     const clientId = makeClientId();
     const optimistic: MessageData = {
@@ -223,8 +229,8 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
       sender_name: user.display_name || user.username || user.phone || "You",
       sender_avatar_url: user.avatar_url,
       client_id: clientId,
-      type: "text",
-      body: clean,
+      type: attachment ? attachment.kind : "text",
+      body: clean || null,
       reply_to_id: replyTo?.id ?? null,
       reply_to: replyTo
         ? {
@@ -239,6 +245,20 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
       expires_at: null,
       status: "sending",
       reactions: [],
+      attachments: attachment
+        ? [
+            {
+              id: -1,
+              file_name: attachment.file_name,
+              mime_type: attachment.mime_type,
+              size: attachment.size,
+              url: attachment.previewUrl ?? "",
+            },
+          ]
+        : [],
+      pendingAttachment: attachment
+        ? { upload_key: attachment.upload_key, file_name: attachment.file_name }
+        : null,
       sendFailed: false,
     };
 
@@ -256,9 +276,12 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
     try {
       const saved = await chatApi.sendMessage(convId, {
         client_id: clientId,
-        type: "text",
+        type: attachment ? attachment.kind : "text",
         body: clean,
         reply_to_id: replyTo?.id ?? null,
+        attachment: attachment
+          ? { upload_key: attachment.upload_key, file_name: attachment.file_name }
+          : null,
       });
       set((state) => {
         const bucket = state.byConv[convId] ?? EMPTY_BUCKET;
@@ -292,7 +315,7 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
   retrySendMessage: async (convId, clientId) => {
     const bucket = get().byConv[convId];
     const target = bucket?.items.find((m) => m.client_id === clientId);
-    if (!target || !target.body) return null;
+    if (!target || (!target.body && !target.pendingAttachment)) return null;
 
     set((state) => {
       const curr = state.byConv[convId] ?? EMPTY_BUCKET;
@@ -313,8 +336,9 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
       const saved = await chatApi.sendMessage(convId, {
         client_id: clientId,
         type: target.type,
-        body: target.body,
+        body: target.body ?? "",
         reply_to_id: target.reply_to_id,
+        attachment: target.pendingAttachment ?? null,
       });
       set((state) => {
         const curr = state.byConv[convId] ?? EMPTY_BUCKET;

@@ -1,14 +1,21 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { Mic, Plus, SendHorizontal, Smile, X } from "lucide-react";
-import type { MessageData } from "@/types/chat";
+import { ChangeEvent, FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { FileText, Loader2, Mic, Plus, SendHorizontal, Smile, X } from "lucide-react";
+import { authApi } from "@/lib/api";
+import type { MessageData, PendingAttachmentMeta } from "@/types/chat";
+
+const IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const DOC_EXT_RE = /\.(pdf|txt|csv|json|zip|docx|xlsx)$/i;
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif)$/i;
+const MAX_IMG_BYTES = 5 * 1024 * 1024;
+const MAX_DOC_BYTES = 10 * 1024 * 1024;
 
 interface ComposerProps {
   conversationId: number;
   replyTo?: MessageData | null;
   onCancelReply?: () => void;
-  onSend: (body: string) => void;
+  onSend: (body: string, attachment?: PendingAttachmentMeta | null) => void;
   onTypingStart: () => void;
   onTypingStop: () => void;
 }
@@ -23,13 +30,22 @@ export function Composer({
 }: ComposerProps) {
   const [draft, setDraft] = useState("");
   const [featureHint, setFeatureHint] = useState(false);
+  const [stagedFile, setStagedFile] = useState<{ file: File; previewUrl?: string } | null>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastTypingEmitRef = useRef(0);
   const stopTypingTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setDraft("");
     setFeatureHint(false);
+    setAttachError(null);
+    setStagedFile((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
@@ -41,6 +57,12 @@ export function Composer({
       onTypingStop();
     };
   }, [conversationId, onTypingStop]);
+
+  useEffect(() => {
+    return () => {
+      if (stagedFile?.previewUrl) URL.revokeObjectURL(stagedFile.previewUrl);
+    };
+  }, [stagedFile]);
 
   useEffect(() => {
     if (replyTo) {
@@ -85,17 +107,89 @@ export function Composer({
     scheduleTypingStop();
   }
 
-  function submitDraft() {
+  function handleFileSelected(e: ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0];
+    e.target.value = "";
+    if (!picked) return;
+    setAttachError(null);
+
+    const isImg = IMAGE_MIME_TYPES.has(picked.type) || IMAGE_EXT_RE.test(picked.name);
+    const isDoc =
+      !isImg &&
+      (DOC_EXT_RE.test(picked.name) ||
+        [
+          "application/pdf",
+          "text/plain",
+          "text/csv",
+          "application/json",
+          "application/zip",
+          "application/x-zip-compressed",
+        ].includes(picked.type));
+
+    if (!isImg && !isDoc) {
+      setAttachError("Only images (JPG/PNG/WebP/GIF) or PDF/TXT/CSV/JSON/ZIP/DOCX/XLSX are allowed.");
+      return;
+    }
+    if (picked.size === 0) {
+      setAttachError("Cannot send an empty file.");
+      return;
+    }
+    if (isImg && picked.size > MAX_IMG_BYTES) {
+      setAttachError("Images must be 5 MB or smaller.");
+      return;
+    }
+    if (!isImg && picked.size > MAX_DOC_BYTES) {
+      setAttachError("Files must be 10 MB or smaller.");
+      return;
+    }
+
+    const previewUrl = isImg ? URL.createObjectURL(picked) : undefined;
+    setStagedFile({ file: picked, previewUrl });
+  }
+
+  function clearStagedFile() {
+    setStagedFile((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+    setAttachError(null);
+  }
+
+  async function submitDraft() {
+    if (uploading) return;
     const clean = draft.trim();
-    if (!clean) return;
+    if (!clean && !stagedFile) return;
+
+    let uploadedMeta: PendingAttachmentMeta | null = null;
+    if (stagedFile) {
+      setUploading(true);
+      setAttachError(null);
+      try {
+        const res = await authApi.uploadAttachment(stagedFile.file);
+        uploadedMeta = {
+          upload_key: res.upload_key,
+          file_name: res.file_name,
+          mime_type: res.mime_type,
+          size: res.size,
+          kind: res.kind,
+        };
+      } catch (err) {
+        setAttachError(err instanceof Error ? err.message : "Failed to upload attachment");
+        setUploading(false);
+        return;
+      }
+      setUploading(false);
+    }
+
     if (stopTypingTimerRef.current !== null) {
       window.clearTimeout(stopTypingTimerRef.current);
       stopTypingTimerRef.current = null;
     }
     lastTypingEmitRef.current = 0;
     onTypingStop();
-    onSend(clean);
+    onSend(clean, uploadedMeta);
     setDraft("");
+    setStagedFile(null);
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
@@ -109,13 +203,13 @@ export function Composer({
     }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      submitDraft();
+      void submitDraft();
     }
   }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    submitDraft();
+    void submitDraft();
   }
 
   const replyPreview = replyTo
@@ -151,19 +245,72 @@ export function Composer({
         </div>
       )}
 
-      {featureHint && (
-        <p className="text-[11px] text-text-secondary mb-1.5 px-2">
-          Attachments and emoji picker are planned in Phase 7.
+      {stagedFile && (
+        <div className="flex items-center justify-between gap-2 mb-2 rounded-xl bg-bg-sidebar border border-divider/70 px-3 py-1.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {stagedFile.previewUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={stagedFile.previewUrl}
+                alt={stagedFile.file.name}
+                className="h-10 w-10 rounded-lg object-cover shrink-0 border border-divider/60"
+              />
+            ) : (
+              <div className="h-9 w-9 rounded-lg bg-accent/15 text-accent flex items-center justify-center shrink-0">
+                <FileText className="h-4 w-4" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-text-primary truncate">
+                {stagedFile.file.name}
+              </p>
+              <p className="text-[11px] text-text-secondary">
+                {(stagedFile.file.size / 1024).toFixed(1)} KB
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={clearStagedFile}
+            disabled={uploading}
+            aria-label="Remove attachment"
+            title="Remove attachment"
+            className="h-[44px] w-[44px] md:h-7 md:w-7 rounded-full inline-flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {attachError && (
+        <p role="alert" className="text-xs text-red-500 mb-1.5 px-2">
+          {attachError}
         </p>
       )}
+
+      {featureHint && (
+        <p className="text-[11px] text-text-secondary mb-1.5 px-2">
+          Emoji picker coming up next.
+        </p>
+      )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif,.pdf,.txt,.csv,.json,.zip,.docx,.xlsx"
+        onChange={handleFileSelected}
+        className="hidden"
+        aria-hidden="true"
+      />
 
       <form onSubmit={handleSubmit} className="flex items-end gap-1.5 md:gap-2">
         <button
           type="button"
           aria-label="Attach file"
-          title="Attachments (Phase 7)"
-          onClick={() => setFeatureHint(true)}
-          className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+          title="Attach image (5 MB) or file (10 MB)"
+          disabled={uploading}
+          onClick={() => fileInputRef.current?.click()}
+          className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0 disabled:opacity-50"
         >
           <Plus className="h-5 w-5" />
         </button>
@@ -191,14 +338,19 @@ export function Composer({
           />
         </div>
 
-        {draft.trim() ? (
+        {draft.trim() || stagedFile ? (
           <button
             type="submit"
+            disabled={uploading}
             aria-label="Send message"
             title="Send message"
-            className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full bg-accent text-white flex items-center justify-center hover:bg-[var(--color-accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+            className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full bg-accent text-white flex items-center justify-center hover:bg-[var(--color-accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0 disabled:opacity-60"
           >
-            <SendHorizontal className="h-4 w-4" />
+            {uploading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <SendHorizontal className="h-4 w-4" />
+            )}
           </button>
         ) : (
           <button

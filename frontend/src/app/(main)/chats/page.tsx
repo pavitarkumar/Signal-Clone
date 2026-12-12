@@ -338,7 +338,7 @@ export default function ChatsPage() {
                 onRetryMessages={() => {
                   if (selectedConversation) void loadInitial(selectedConversation.id, true);
                 }}
-                onSendMessage={(body) => {
+                onSendMessage={(body, attachment) => {
                   if (!selectedConversation) return;
                   const replySnapshot = replyingTo;
                   setReplyingTo(null);
@@ -349,7 +349,8 @@ export default function ChatsPage() {
                     (optMsg) => {
                       applyOptimisticPreview(selectedConversation.id, optMsg);
                     },
-                    replySnapshot
+                    replySnapshot,
+                    attachment
                   );
                 }}
                 onRetrySend={(clientId) => {

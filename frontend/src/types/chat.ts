@@ -64,6 +64,28 @@ export interface ReplyPreviewData {
   body: string | null;
 }
 
+export interface AttachmentData {
+  id: number;
+  file_name: string;
+  mime_type: string;
+  size: number;
+  url: string;
+}
+
+export interface AttachmentInputPayload {
+  upload_key: string;
+  file_name: string;
+}
+
+export interface PendingAttachmentMeta {
+  upload_key: string;
+  file_name: string;
+  mime_type: string;
+  size: number;
+  kind: "image" | "file";
+  previewUrl?: string;
+}
+
 export interface MessageData {
   id: number;
   conversation_id: number;
@@ -79,6 +101,8 @@ export interface MessageData {
   expires_at: string | null;
   status: MessageStatus;
   reactions: ReactionSummary[];
+  attachments?: AttachmentData[];
+  pendingAttachment?: AttachmentInputPayload | null;
   sendFailed?: boolean;
 }
 
@@ -93,6 +117,7 @@ export interface CreateMessagePayload {
   type: string;
   body: string;
   reply_to_id?: number | null;
+  attachment?: AttachmentInputPayload | null;
 }
 
 export interface TypingUserInfo {

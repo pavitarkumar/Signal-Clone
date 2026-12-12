@@ -42,5 +42,9 @@ class Settings(BaseSettings):
     def upload_path(self) -> Path:
         return Path(self.upload_dir)
 
+    @property
+    def attachment_path(self) -> Path:
+        return self.upload_path.parent / f"{self.upload_path.name}_attachments"
+
 
 settings = Settings()

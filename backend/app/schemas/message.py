@@ -4,13 +4,31 @@ from pydantic import BaseModel, Field
 from app.schemas.common import UtcDatetime
 
 
+class AttachmentIn(BaseModel):
+    """Reference to an already-uploaded private file owned by the sender."""
+
+    upload_key: str = Field(..., min_length=10, max_length=120)
+    file_name: str = Field(..., min_length=1, max_length=200)
+
+
+class AttachmentOut(BaseModel):
+    """Serialized attachment metadata attached to a chat message."""
+
+    id: int
+    file_name: str
+    mime_type: str
+    size: int
+    url: str
+
+
 class CreateMessageIn(BaseModel):
     """Payload to send a message with client-side idempotency key."""
 
     client_id: str = Field(..., min_length=1, max_length=64)
     type: str = Field(default="text", min_length=1, max_length=24)
-    body: str = Field(..., max_length=4000)
+    body: str = Field(default="", max_length=4000)
     reply_to_id: int | None = None
+    attachment: AttachmentIn | None = None
 
 
 class ReplyPreviewOut(BaseModel):
@@ -60,6 +78,7 @@ class MessageOut(BaseModel):
     expires_at: UtcDatetime | None = None
     status: Literal["sent", "delivered", "read"] = "sent"
     reactions: list[ReactionSummary] = []
+    attachments: list[AttachmentOut] = []
 
 
 class MessagesPageOut(BaseModel):

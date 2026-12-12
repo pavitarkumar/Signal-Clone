@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AlertCircle, Reply, RotateCcw, SmilePlus } from "lucide-react";
+import { AttachmentView } from "@/components/chat/AttachmentView";
 import { Avatar } from "@/components/ui/Avatar";
 import { ReactionBar } from "@/components/chat/ReactionBar";
 import { StatusTicks } from "@/components/chat/StatusTicks";
@@ -157,8 +158,16 @@ export function MessageBubble({
             </div>
           ) : null}
 
+          {message.attachments && message.attachments.length > 0 && (
+            <div className="space-y-1.5">
+              {message.attachments.map((att) => (
+                <AttachmentView key={`${att.id}-${att.url}`} attachment={att} isOwn={isOwn} />
+              ))}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
-            <span className="whitespace-pre-wrap">{message.body ?? ""}</span>
+            {message.body && <span className="whitespace-pre-wrap">{message.body}</span>}
             <span
               className={`inline-flex items-center gap-1 text-[11px] leading-none ml-auto translate-y-[1px] select-none ${
                 isOwn ? "text-white/80" : "text-text-secondary"

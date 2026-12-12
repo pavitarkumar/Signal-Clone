@@ -7,7 +7,12 @@ import { MessageList } from "@/components/chat/MessageList";
 import { GroupInfoPanel } from "@/components/group/GroupInfoPanel";
 import { RelayLogo } from "@/components/ui/RelayLogo";
 import type { ConversationMessagesBucket } from "@/store/messages";
-import type { ConversationItemData, MessageData, TypingUserInfo } from "@/types/chat";
+import type {
+  ConversationItemData,
+  MessageData,
+  PendingAttachmentMeta,
+  TypingUserInfo,
+} from "@/types/chat";
 
 interface ChatPaneProps {
   conversation: ConversationItemData | null;
@@ -22,7 +27,7 @@ interface ChatPaneProps {
   onBack: () => void;
   onLoadOlder: () => void;
   onRetryMessages: () => void;
-  onSendMessage: (body: string) => void;
+  onSendMessage: (body: string, attachment?: PendingAttachmentMeta | null) => void;
   onRetrySend: (clientId: string) => void;
   onReplyMessage?: (message: MessageData) => void;
   onCancelReply?: () => void;

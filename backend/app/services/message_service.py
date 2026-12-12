@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db.base import utcnow
 from app.models import (
+    Attachment,
     ConversationMember,
     Message,
     MessageReceipt,
@@ -13,6 +14,7 @@ from app.models import (
     User,
 )
 from app.schemas.message import (
+    AttachmentOut,
     CreateMessageIn,
     MessageOut,
     MessagesPageOut,
@@ -20,6 +22,7 @@ from app.schemas.message import (
     ReplyPreviewOut,
 )
 from app.services.auth_service import AuthServiceError
+from app.services.upload_service import sanitize_filename, validate_pending_upload
 from app.services.conversation_service import (
     compute_receipt_status,
     ensure_active_member,
@@ -84,6 +87,12 @@ def serialize_messages(
     for rx in db.scalars(select(Reaction).where(Reaction.message_id.in_(msg_ids))).all():
         reactions_by_msg[rx.message_id][rx.emoji].append(rx.user_id)
 
+    attachments_by_msg: dict[int, list[Attachment]] = defaultdict(list)
+    for att in db.scalars(
+        select(Attachment).where(Attachment.message_id.in_(msg_ids)).order_by(Attachment.id.asc())
+    ).all():
+        attachments_by_msg[att.message_id].append(att)
+
     items: list[MessageOut] = []
     for msg in rows:
         sender = users_by_id.get(msg.sender_id)
@@ -121,6 +130,16 @@ def serialize_messages(
                 expires_at=msg.expires_at,
                 status=status,  # type: ignore[arg-type]
                 reactions=reaction_list,
+                attachments=[
+                    AttachmentOut(
+                        id=att.id,
+                        file_name=att.file_name,
+                        mime_type=att.mime_type,
+                        size=att.size,
+                        url=f"/attachments/{att.id}",
+                    )
+                    for att in attachments_by_msg.get(msg.id, [])
+                ],
             )
         )
     return items
@@ -163,7 +182,7 @@ def create_message(
     """Persist a message idempotently by (sender_id, client_id) and create receipts."""
     conv = ensure_active_member(db, conversation_id, sender_id)
     clean_body = payload.body.strip()
-    if payload.type == "text" and not clean_body:
+    if payload.attachment is None and payload.type == "text" and not clean_body:
         raise AuthServiceError("Message body cannot be empty", 422)
 
     member_ids = get_active_member_ids(db, conversation_id)
@@ -177,6 +196,14 @@ def create_message(
         if existing.conversation_id != conversation_id:
             raise AuthServiceError("client_id already used in another conversation", 409)
         return serialize_messages(db, [existing])[0], member_ids, False
+
+    validated_att: tuple[str, str, str, int, bool] | None = None
+    if payload.attachment is not None:
+        disk_path, real_mime, real_size, is_image = validate_pending_upload(
+            payload.attachment.upload_key, sender_id
+        )
+        safe_name = sanitize_filename(payload.attachment.file_name, disk_path.suffix.lower())
+        validated_att = (disk_path.name, safe_name, real_mime, real_size, is_image)
 
     if payload.reply_to_id is not None:
         sender_member = db.scalar(
@@ -207,18 +234,40 @@ def create_message(
             raise AuthServiceError("Reply target not found in this conversation", 404)
 
     now = next_conv_timestamp(db, conversation_id)
+    resolved_type = (
+        ("image" if validated_att[4] else "file")
+        if validated_att is not None
+        else payload.type
+    )
+    resolved_body = (
+        (clean_body or None)
+        if validated_att is not None or payload.type == "text"
+        else payload.body
+    )
     msg = Message(
         conversation_id=conversation_id,
         sender_id=sender_id,
         client_id=payload.client_id,
-        type=payload.type,
-        body=clean_body if payload.type == "text" else payload.body,
+        type=resolved_type,
+        body=resolved_body,
         reply_to_id=payload.reply_to_id,
         created_at=now,
     )
     try:
         db.add(msg)
         db.flush()
+        if validated_att is not None:
+            stored_key, safe_name, real_mime, real_size, _is_img = validated_att
+            att = Attachment(
+                message_id=msg.id,
+                file_name=safe_name,
+                mime_type=real_mime,
+                size=real_size,
+                url="",
+            )
+            db.add(att)
+            db.flush()
+            att.url = f"/attachments/{att.id}/{stored_key}"
         for uid in member_ids:
             if uid != sender_id:
                 db.add(MessageReceipt(message_id=msg.id, user_id=uid))

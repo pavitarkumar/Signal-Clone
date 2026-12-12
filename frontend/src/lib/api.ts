@@ -126,6 +126,21 @@ export const authApi = {
       body: form,
     });
   },
+  uploadAttachment(file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    return apiFetch<{
+      upload_key: string;
+      file_name: string;
+      mime_type: string;
+      size: number;
+      kind: "image" | "file";
+      url: string;
+    }>("/uploads?kind=attachment", {
+      method: "POST",
+      body: form,
+    });
+  },
 };
 
 export const chatApi = {
