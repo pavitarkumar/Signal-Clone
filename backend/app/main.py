@@ -7,11 +7,13 @@ from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401 - register ORM metadata
 from app.api.routes import auth, calls, contacts, conversations, messages, uploads, users
-from app.realtime import ws
 from app.core.config import settings
+from app.core.openapi_docs import API_DESCRIPTION, API_TITLE, API_VERSION, OPENAPI_TAGS
 from app.db.base import Base
 from app.db.seed import seed_database
 from app.db.session import SessionLocal, engine, get_db
+from app.realtime import ws
+from app.schemas.common import HealthOut
 from app.services.disappearing_service import purge_expired_messages
 
 
@@ -32,7 +34,14 @@ async def lifespan(_app: FastAPI):
 
 
 settings.upload_path.mkdir(parents=True, exist_ok=True)
-app = FastAPI(title=settings.app_name, lifespan=lifespan)
+app = FastAPI(
+    title=API_TITLE,
+    version=API_VERSION,
+    description=API_DESCRIPTION,
+    openapi_tags=OPENAPI_TAGS,
+    swagger_ui_parameters={"persistAuthorization": True},
+    lifespan=lifespan,
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -53,8 +62,13 @@ app.include_router(ws.router)
 app.mount("/uploads", StaticFiles(directory=str(settings.upload_path)), name="uploads")
 
 
-@app.get("/health", tags=["health"])
-def health_check(db: Session = Depends(get_db)) -> dict[str, str]:
+@app.get(
+    "/health",
+    tags=["health"],
+    summary="Check API and SQLite health",
+    response_model=HealthOut,
+)
+def health_check(db: Session = Depends(get_db)) -> HealthOut:
     """Verify API and database availability."""
     db.execute(text("SELECT 1"))
-    return {"status": "ok", "db": "connected", "service": settings.app_name}
+    return HealthOut(status="ok", db="connected", service=settings.app_name)

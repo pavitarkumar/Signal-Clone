@@ -9,7 +9,15 @@ from app.db.session import get_db
 from app.models.user import Session as UserSession
 from app.models.user import User
 
-bearer_scheme = HTTPBearer(auto_error=False)
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="BearerAuth",
+    bearerFormat="Opaque Bearer Token",
+    description=(
+        "Paste the `access_token` returned by `POST /auth/verify-otp` or `POST /auth/firebase` "
+        "(without the `Bearer ` prefix). Swagger sends `Authorization: Bearer <token>` on protected calls."
+    ),
+)
 
 
 def _as_utc(dt: datetime) -> datetime:

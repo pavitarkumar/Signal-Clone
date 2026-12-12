@@ -6,6 +6,15 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_current_user
 from app.db.session import get_db
 from app.models.user import User
+from app.schemas.common import (
+    AttachmentUploadOut,
+    AvatarUploadOut,
+    ErrorOut,
+    RESP_401,
+    RESP_403,
+    RESP_404,
+    RESP_422,
+)
 from app.services.auth_service import AuthServiceError
 from app.services.upload_service import (
     resolve_attachment_for_download,
@@ -16,7 +25,17 @@ from app.services.upload_service import (
 router = APIRouter(tags=["uploads"])
 
 
-@router.post("/uploads")
+@router.post(
+    "/uploads",
+    response_model=AvatarUploadOut | AttachmentUploadOut,
+    summary="Upload a validated avatar image or private chat attachment",
+    responses={
+        **RESP_401,
+        **RESP_422,
+        400: {"model": ErrorOut, "description": "Unsupported or invalid file content"},
+        413: {"model": ErrorOut, "description": "File exceeds 5 MB image or 10 MB document limit"},
+    },
+)
 async def upload_file(
     file: UploadFile = File(...),
     kind: Literal["avatar", "attachment"] = Query(default="avatar"),
@@ -31,7 +50,17 @@ async def upload_file(
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
-@router.get("/attachments/{attachment_id}")
+@router.get(
+    "/attachments/{attachment_id}",
+    response_class=FileResponse,
+    summary="Download a private attachment (conversation members only)",
+    responses={
+        200: {"description": "Attachment file stream"},
+        **RESP_401,
+        **RESP_403,
+        **RESP_404,
+    },
+)
 def download_attachment(
     attachment_id: int,
     current_user: User = Depends(get_current_user),

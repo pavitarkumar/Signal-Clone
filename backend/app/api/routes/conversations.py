@@ -7,6 +7,7 @@ from app.models.user import User
 from app.realtime.events import build_event
 from app.realtime.group_calls import group_call_coordinator
 from app.realtime.manager import manager
+from app.schemas.common import RESP_401, RESP_403, RESP_404, RESP_422
 from app.schemas.conversation import (
     AddMembersIn,
     ConversationListItem,
@@ -46,7 +47,12 @@ async def _broadcast_group_state(db: Session, conv, user_ids: list[int], sys_msg
         )
 
 
-@router.get("", response_model=list[ConversationListItem])
+@router.get(
+    "",
+    response_model=list[ConversationListItem],
+    summary="List current user's conversations sorted by latest activity",
+    responses={**RESP_401},
+)
 def get_conversations(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -55,7 +61,12 @@ def get_conversations(
     return list_user_conversations(db, current_user.id)
 
 
-@router.post("/direct", response_model=ConversationListItem)
+@router.post(
+    "/direct",
+    response_model=ConversationListItem,
+    summary="Get or create a 1-to-1 direct conversation",
+    responses={**RESP_401, **RESP_404, **RESP_422},
+)
 def create_direct_conversation(
     payload: DirectConversationIn,
     current_user: User = Depends(get_current_user),
@@ -68,7 +79,12 @@ def create_direct_conversation(
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
-@router.post("/group", response_model=ConversationListItem)
+@router.post(
+    "/group",
+    response_model=ConversationListItem,
+    summary="Create a group conversation with creator as admin",
+    responses={**RESP_401, **RESP_422},
+)
 async def create_group(
     payload: CreateGroupIn,
     current_user: User = Depends(get_current_user),
@@ -86,7 +102,12 @@ async def create_group(
     return hydrate_for_user(db, conv, current_user.id)
 
 
-@router.get("/{conversation_id}/members", response_model=list[GroupMemberOut])
+@router.get(
+    "/{conversation_id}/members",
+    response_model=list[GroupMemberOut],
+    summary="List active members of a group conversation",
+    responses={**RESP_401, **RESP_403, **RESP_404},
+)
 def get_members(
     conversation_id: int,
     current_user: User = Depends(get_current_user),
@@ -99,7 +120,12 @@ def get_members(
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
-@router.post("/{conversation_id}/members", response_model=list[GroupMemberOut])
+@router.post(
+    "/{conversation_id}/members",
+    response_model=list[GroupMemberOut],
+    summary="Admin-only: add or re-add group members",
+    responses={**RESP_401, **RESP_403, **RESP_404, **RESP_422},
+)
 async def add_members(
     conversation_id: int,
     payload: AddMembersIn,
@@ -119,7 +145,12 @@ async def add_members(
     return list_group_members(db, conversation_id, current_user.id)
 
 
-@router.delete("/{conversation_id}/members/{user_id}", response_model=ConversationListItem)
+@router.delete(
+    "/{conversation_id}/members/{user_id}",
+    response_model=ConversationListItem,
+    summary="Remove a group member (admin) or leave group (self)",
+    responses={**RESP_401, **RESP_403, **RESP_404},
+)
 async def remove_member(
     conversation_id: int,
     user_id: int,
@@ -141,7 +172,12 @@ async def remove_member(
     return hydrate_for_user(db, conv, current_user.id)
 
 
-@router.patch("/{conversation_id}/disappearing", response_model=ConversationListItem)
+@router.patch(
+    "/{conversation_id}/disappearing",
+    response_model=ConversationListItem,
+    summary="Set or disable disappearing messages timer",
+    responses={**RESP_401, **RESP_403, **RESP_404, **RESP_422},
+)
 async def set_disappearing_timer(
     conversation_id: int,
     payload: UpdateDisappearingIn,

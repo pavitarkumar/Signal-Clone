@@ -11,6 +11,7 @@ from app.schemas.auth import (
     RequestOtpOut,
     VerifyOtpIn,
 )
+from app.schemas.common import OkOut, RESP_401, RESP_422
 from app.schemas.user import UserOut
 from app.services.auth_service import (
     AuthServiceError,
@@ -24,7 +25,12 @@ from app.services.auth_service import (
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/request-otp", response_model=RequestOtpOut)
+@router.post(
+    "/request-otp",
+    response_model=RequestOtpOut,
+    summary="Request OTP flow for a phone number or username",
+    responses={**RESP_422},
+)
 def request_otp_route(payload: RequestOtpIn) -> RequestOtpOut:
     """Validate phone/username and indicate active OTP flow."""
     try:
@@ -47,7 +53,12 @@ def request_otp_route(payload: RequestOtpIn) -> RequestOtpOut:
     )
 
 
-@router.post("/verify-otp", response_model=AuthSessionOut)
+@router.post(
+    "/verify-otp",
+    response_model=AuthSessionOut,
+    summary="Verify demo OTP and issue Bearer session token",
+    responses={**RESP_401, **RESP_422},
+)
 def verify_otp_route(payload: VerifyOtpIn, db: Session = Depends(get_db)) -> AuthSessionOut:
     """Verify mock OTP 123456 (username login or mock mode)."""
     try:
@@ -64,7 +75,12 @@ def verify_otp_route(payload: VerifyOtpIn, db: Session = Depends(get_db)) -> Aut
     )
 
 
-@router.post("/firebase", response_model=AuthSessionOut)
+@router.post(
+    "/firebase",
+    response_model=AuthSessionOut,
+    summary="Verify Firebase Phone Auth ID token and issue Bearer session",
+    responses={**RESP_401, **RESP_422},
+)
 def verify_firebase_route(
     payload: FirebaseVerifyIn, db: Session = Depends(get_db)
 ) -> AuthSessionOut:
@@ -83,11 +99,16 @@ def verify_firebase_route(
     )
 
 
-@router.post("/logout")
+@router.post(
+    "/logout",
+    response_model=OkOut,
+    summary="Revoke the active Bearer session token",
+    responses={**RESP_401},
+)
 def logout_route(
     session_row: UserSession = Depends(get_current_session),
     db: Session = Depends(get_db),
-) -> dict[str, bool]:
+) -> OkOut:
     """Revoke the active Bearer session token."""
     revoke_session(db, session_row)
-    return {"ok": True}
+    return OkOut(ok=True)

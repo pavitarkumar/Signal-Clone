@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.common import UtcDatetime
 
@@ -23,6 +23,17 @@ class AttachmentOut(BaseModel):
 
 class CreateMessageIn(BaseModel):
     """Payload to send a message with client-side idempotency key."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "client_id": "demo-client-id-001",
+                "type": "text",
+                "body": "Hello from Swagger demo!",
+                "reply_to_id": None,
+            }
+        }
+    )
 
     client_id: str = Field(..., min_length=1, max_length=64)
     type: str = Field(default="text", min_length=1, max_length=24)
@@ -49,6 +60,8 @@ class ReactionSummary(BaseModel):
 
 class ReactionPutIn(BaseModel):
     """Payload to add or switch a reaction emoji on a message."""
+
+    model_config = ConfigDict(json_schema_extra={"example": {"emoji": "👍"}})
 
     emoji: str = Field(..., min_length=1, max_length=16)
 

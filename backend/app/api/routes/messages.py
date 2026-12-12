@@ -6,6 +6,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.realtime.events import build_event
 from app.realtime.manager import manager
+from app.schemas.common import RESP_401, RESP_403, RESP_404, RESP_422
 from app.schemas.message import (
     CreateMessageIn,
     MessageOut,
@@ -20,7 +21,12 @@ from app.services.reaction_service import delete_message_reaction, upsert_messag
 router = APIRouter(tags=["messages"])
 
 
-@router.get("/conversations/{conversation_id}/messages", response_model=MessagesPageOut)
+@router.get(
+    "/conversations/{conversation_id}/messages",
+    response_model=MessagesPageOut,
+    summary="Fetch cursor-paginated messages for a conversation",
+    responses={**RESP_401, **RESP_403, **RESP_404, **RESP_422},
+)
 def get_conversation_messages(
     conversation_id: int,
     before: int | None = Query(default=None, ge=1),
@@ -41,7 +47,12 @@ def get_conversation_messages(
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
-@router.post("/conversations/{conversation_id}/messages", response_model=MessageOut)
+@router.post(
+    "/conversations/{conversation_id}/messages",
+    response_model=MessageOut,
+    summary="Send a text, reply, or attachment message idempotently",
+    responses={**RESP_401, **RESP_403, **RESP_404, **RESP_422},
+)
 async def send_conversation_message(
     conversation_id: int,
     payload: CreateMessageIn,
@@ -86,7 +97,12 @@ async def send_conversation_message(
     return msg_out
 
 
-@router.put("/messages/{message_id}/reaction", response_model=ReactionUpdatedOut)
+@router.put(
+    "/messages/{message_id}/reaction",
+    response_model=ReactionUpdatedOut,
+    summary="Add or replace the user's emoji reaction on a message",
+    responses={**RESP_401, **RESP_403, **RESP_404, **RESP_422},
+)
 async def put_message_reaction(
     message_id: int,
     payload: ReactionPutIn,
@@ -108,7 +124,12 @@ async def put_message_reaction(
     return updated
 
 
-@router.delete("/messages/{message_id}/reaction", response_model=ReactionUpdatedOut)
+@router.delete(
+    "/messages/{message_id}/reaction",
+    response_model=ReactionUpdatedOut,
+    summary="Remove the user's emoji reaction from a message",
+    responses={**RESP_401, **RESP_403, **RESP_404},
+)
 async def remove_message_reaction(
     message_id: int,
     current_user: User = Depends(get_current_user),
