@@ -1,8 +1,9 @@
 "use client";
 
 import { ChangeEvent, FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { FileText, Loader2, Mic, Plus, SendHorizontal, Smile, X } from "lucide-react";
+import { FileText, Loader2, Plus, SendHorizontal, Smile, X } from "lucide-react";
 import { authApi } from "@/lib/api";
+import { COMPOSER_EMOJIS } from "@/lib/emojis";
 import type { MessageData, PendingAttachmentMeta } from "@/types/chat";
 
 const IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -29,18 +30,19 @@ export function Composer({
   onTypingStop,
 }: ComposerProps) {
   const [draft, setDraft] = useState("");
-  const [featureHint, setFeatureHint] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [stagedFile, setStagedFile] = useState<{ file: File; previewUrl?: string } | null>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const emojiContainerRef = useRef<HTMLDivElement | null>(null);
   const lastTypingEmitRef = useRef(0);
   const stopTypingTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setDraft("");
-    setFeatureHint(false);
+    setEmojiOpen(false);
     setAttachError(null);
     setStagedFile((prev) => {
       if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
@@ -49,7 +51,26 @@ export function Composer({
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
-    return () => {
+    function insertEmoji(emoji: string) {
+    const el = textareaRef.current;
+    if (!el) {
+      handleDraftChange(`${draft}${emoji}`);
+      setEmojiOpen(false);
+      return;
+    }
+    const start = el.selectionStart ?? draft.length;
+    const end = el.selectionEnd ?? draft.length;
+    const nextValue = `${draft.slice(0, start)}${emoji}${draft.slice(end)}`;
+    handleDraftChange(nextValue);
+    setEmojiOpen(false);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + emoji.length;
+      el.setSelectionRange(pos, pos);
+    });
+  }
+
+  return () => {
       if (stopTypingTimerRef.current !== null) {
         window.clearTimeout(stopTypingTimerRef.current);
         stopTypingTimerRef.current = null;
@@ -59,7 +80,26 @@ export function Composer({
   }, [conversationId, onTypingStop]);
 
   useEffect(() => {
-    return () => {
+    function insertEmoji(emoji: string) {
+    const el = textareaRef.current;
+    if (!el) {
+      handleDraftChange(`${draft}${emoji}`);
+      setEmojiOpen(false);
+      return;
+    }
+    const start = el.selectionStart ?? draft.length;
+    const end = el.selectionEnd ?? draft.length;
+    const nextValue = `${draft.slice(0, start)}${emoji}${draft.slice(end)}`;
+    handleDraftChange(nextValue);
+    setEmojiOpen(false);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + emoji.length;
+      el.setSelectionRange(pos, pos);
+    });
+  }
+
+  return () => {
       if (stagedFile?.previewUrl) URL.revokeObjectURL(stagedFile.previewUrl);
     };
   }, [stagedFile]);
@@ -85,9 +125,19 @@ export function Composer({
     }, 2500);
   }
 
+  useEffect(() => {
+    if (!emojiOpen) return;
+    function onDocClick(e: MouseEvent) {
+      if (emojiContainerRef.current && !emojiContainerRef.current.contains(e.target as Node)) {
+        setEmojiOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [emojiOpen]);
+
   function handleDraftChange(value: string) {
     setDraft(value);
-    if (featureHint) setFeatureHint(false);
     if (textareaRef.current) resizeTextarea(textareaRef.current);
 
     if (!value.trim()) {
@@ -221,6 +271,25 @@ export function Composer({
           : "Message")
     : "";
 
+  function insertEmoji(emoji: string) {
+    const el = textareaRef.current;
+    if (!el) {
+      handleDraftChange(`${draft}${emoji}`);
+      setEmojiOpen(false);
+      return;
+    }
+    const start = el.selectionStart ?? draft.length;
+    const end = el.selectionEnd ?? draft.length;
+    const nextValue = `${draft.slice(0, start)}${emoji}${draft.slice(end)}`;
+    handleDraftChange(nextValue);
+    setEmojiOpen(false);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + emoji.length;
+      el.setSelectionRange(pos, pos);
+    });
+  }
+
   return (
     <div className="border-t border-divider bg-bg-window px-2.5 md:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:py-2.5 shrink-0">
       {replyTo && (
@@ -288,12 +357,6 @@ export function Composer({
         </p>
       )}
 
-      {featureHint && (
-        <p className="text-[11px] text-text-secondary mb-1.5 px-2">
-          Emoji picker coming up next.
-        </p>
-      )}
-
       <input
         ref={fileInputRef}
         type="file"
@@ -303,7 +366,7 @@ export function Composer({
         aria-hidden="true"
       />
 
-      <form onSubmit={handleSubmit} className="flex items-end gap-1.5 md:gap-2">
+      <form onSubmit={handleSubmit} className="flex items-end gap-1.5 md:gap-2 relative">
         <button
           type="button"
           aria-label="Attach file"
@@ -315,16 +378,40 @@ export function Composer({
           <Plus className="h-5 w-5" />
         </button>
 
-        <div className="flex-1 flex items-center md:items-end min-w-0 rounded-[22px] bg-bg-input px-3 md:px-3.5 py-1.5 md:py-2 border border-transparent focus-within:border-accent/40 focus-within:bg-bg-window transition-colors">
+        <div
+          ref={emojiContainerRef}
+          className="relative flex-1 flex items-center md:items-end min-w-0 rounded-[22px] bg-bg-input px-3 md:px-3.5 py-1.5 md:py-2 border border-transparent focus-within:border-accent/40 focus-within:bg-bg-window transition-colors"
+        >
           <button
             type="button"
             aria-label="Insert emoji"
-            title="Emoji"
-            onClick={() => setFeatureHint(true)}
+            aria-expanded={emojiOpen}
+            title="Insert emoji"
+            onClick={() => setEmojiOpen((v) => !v)}
             className="h-[44px] w-[44px] -my-2 -ml-1.5 mr-1 md:h-auto md:w-auto md:my-0 md:ml-0 md:mr-2 md:mb-0.5 flex items-center justify-center text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-full shrink-0"
           >
             <Smile className="h-5 w-5" />
           </button>
+
+          {emojiOpen && (
+            <div
+              role="dialog"
+              aria-label="Emoji picker"
+              className="absolute left-0 bottom-full mb-2 z-40 grid grid-cols-6 gap-1 rounded-2xl border border-divider bg-bg-window p-2 shadow-xl"
+            >
+              {COMPOSER_EMOJIS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => insertEmoji(emoji)}
+                  aria-label={`Insert ${emoji}`}
+                  className="min-h-[44px] min-w-[44px] md:min-h-[34px] md:min-w-[34px] rounded-xl flex items-center justify-center text-lg hover:bg-bg-hover active:scale-95 transition-transform"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
 
           <textarea
             ref={textareaRef}
@@ -332,37 +419,25 @@ export function Composer({
             value={draft}
             onChange={(e) => handleDraftChange(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Signal message"
+            placeholder="Relay message"
             aria-label="Message input"
             className="flex-1 min-w-0 resize-none bg-transparent text-[16px] md:text-sm text-text-primary placeholder:text-text-secondary focus:outline-none max-h-28 leading-[22px] md:leading-5 py-1 md:py-0"
           />
         </div>
 
-        {draft.trim() || stagedFile ? (
-          <button
-            type="submit"
-            disabled={uploading}
-            aria-label="Send message"
-            title="Send message"
-            className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full bg-accent text-white flex items-center justify-center hover:bg-[var(--color-accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0 disabled:opacity-60"
-          >
-            {uploading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <SendHorizontal className="h-4 w-4" />
-            )}
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-label="Voice message"
-            title="Voice message"
-            onClick={() => setFeatureHint(true)}
-            className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
-          >
-            <Mic className="h-5 w-5" />
-          </button>
-        )}
+        <button
+          type="submit"
+          disabled={uploading || (!draft.trim() && !stagedFile)}
+          aria-label="Send message"
+          title="Send message"
+          className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full bg-accent text-white flex items-center justify-center hover:bg-[var(--color-accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          {uploading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <SendHorizontal className="h-4 w-4" />
+          )}
+        </button>
       </form>
     </div>
   );

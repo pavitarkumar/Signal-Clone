@@ -27,6 +27,7 @@
   --color-danger-bg: #fef2f2;
   --color-danger-border: #fecaca;
   --color-danger-text: #b91c1c;
+  --color-online: #059669;
 }
 
 [data-theme="dark"] {
@@ -54,6 +55,7 @@
   --color-danger-bg: rgba(239, 68, 68, 0.14);
   --color-danger-border: rgba(248, 113, 113, 0.35);
   --color-danger-text: #fca5a5;
+  --color-online: #34d399;
 }
 
 .relay-logo-dark {

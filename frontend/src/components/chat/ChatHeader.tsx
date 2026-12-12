@@ -81,7 +81,7 @@ export function ChatHeader({
         : "No longer a member";
   let subtitleClass =
     conversation.type === "direct" && conversation.is_online
-      ? "text-emerald-600 font-medium"
+      ? "text-[var(--color-online)] font-medium"
       : "text-text-secondary";
 
   if (typingUsers.length > 0) {

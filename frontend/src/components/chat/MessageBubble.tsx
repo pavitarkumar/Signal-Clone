@@ -17,6 +17,7 @@ interface MessageBubbleProps {
   isGroup: boolean;
   isFirstInGroup: boolean;
   isLastInGroup: boolean;
+  compact?: boolean;
   isActionsOpen?: boolean;
   onToggleActions?: (messageId: number) => void;
   onReply?: (message: MessageData) => void;
@@ -44,6 +45,7 @@ export function MessageBubble({
   isGroup,
   isFirstInGroup,
   isLastInGroup,
+  compact = false,
   isActionsOpen = false,
   onToggleActions,
   onReply,
@@ -64,7 +66,8 @@ export function MessageBubble({
   }
 
   const radiusCls = bubbleRadius(isOwn, isFirstInGroup, isLastInGroup);
-  const spacingCls = isFirstInGroup ? "mt-3" : "mt-0.5";
+  const spacingCls = isFirstInGroup ? (compact ? "mt-2" : "mt-3") : "mt-0.5";
+  const paddingCls = compact ? "px-3 py-1.5" : "px-3.5 py-2";
   const canInteract = message.id > 0 && !message.sendFailed;
   const replyPreviewLabel = message.reply_to
     ? message.reply_to.body?.trim() ||
@@ -104,7 +107,7 @@ export function MessageBubble({
             if ((e.target as HTMLElement).closest("button,a")) return;
             onToggleActions(message.id);
           }}
-          className={`max-w-[80%] md:max-w-[68%] px-3.5 py-2 text-[14px] leading-[1.4] break-words [overflow-wrap:anywhere] ${radiusCls} ${
+          className={`max-w-[80%] md:max-w-[68%] ${paddingCls} text-[14px] leading-[1.4] break-words [overflow-wrap:anywhere] ${radiusCls} ${
             isOwn
               ? message.sendFailed
                 ? "bg-red-600 text-white"

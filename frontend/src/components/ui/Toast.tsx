@@ -2,6 +2,7 @@
 
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { create } from "zustand";
+import { useSettingsStore } from "@/store/settings";
 
 export type ToastKind = "success" | "info" | "error";
 
@@ -42,6 +43,9 @@ export const useToastStore = create<ToastState>((set) => ({
 }));
 
 export function showToast(message: string, kind: ToastKind = "info"): void {
+  if (kind !== "error" && !useSettingsStore.getState().toastAlerts) {
+    return;
+  }
   useToastStore.getState().push(message, kind);
 }
 

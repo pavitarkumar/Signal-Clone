@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { TypingIndicator } from "@/components/chat/TypingIndicator";
 import { formatDateSeparator, getDateKey } from "@/lib/format";
+import { useSettingsStore } from "@/store/settings";
 import type { MessageData, TypingUserInfo } from "@/types/chat";
 
 interface MessageListProps {
@@ -49,6 +50,7 @@ export function MessageList({
   const lastTailKeyRef = useRef<string | null>(null);
   const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
   const [activeMessageId, setActiveMessageId] = useState<number | null>(null);
+  const compactDensity = useSettingsStore((s) => s.compactDensity);
 
   useEffect(() => {
     setActiveMessageId(null);
@@ -191,7 +193,7 @@ export function MessageList({
     <div
       ref={containerRef}
       onScroll={handleScroll}
-      className="flex-1 min-h-0 overflow-y-auto px-3 md:px-6 py-4 bg-bg-window"
+      className={`flex-1 min-h-0 overflow-y-auto px-3 md:px-6 ${compactDensity ? "py-2.5" : "py-4"} bg-bg-window`}
     >
       {hasMore && (
         <div className="flex justify-center pb-3">
@@ -243,6 +245,7 @@ export function MessageList({
               isGroup={isGroup}
               isFirstInGroup={isFirstInGroup}
               isLastInGroup={isLastInGroup}
+              compact={compactDensity}
               isActionsOpen={activeMessageId === msg.id}
               onToggleActions={(id) =>
                 setActiveMessageId((prevId) => (prevId === id ? null : id))
