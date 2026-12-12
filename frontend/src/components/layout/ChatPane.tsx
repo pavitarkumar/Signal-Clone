@@ -25,6 +25,9 @@ interface ChatPaneProps {
   onRetrySend: (clientId: string) => void;
   onTypingStart: () => void;
   onTypingStop: () => void;
+  onStartVoiceCall?: () => void;
+  onStartVideoCall?: () => void;
+  callDisabled?: boolean;
 }
 
 export function ChatPane({
@@ -43,6 +46,9 @@ export function ChatPane({
   onRetrySend,
   onTypingStart,
   onTypingStop,
+  onStartVoiceCall,
+  onStartVideoCall,
+  callDisabled = false,
 }: ChatPaneProps) {
   if (!conversation) {
     return (
@@ -78,6 +84,9 @@ export function ChatPane({
           typingUsers={typingUsers}
           onBack={onBack}
           onToggleGroupInfo={isGroup ? onToggleGroupInfo : undefined}
+          onStartVoiceCall={!isGroup ? onStartVoiceCall : undefined}
+          onStartVideoCall={!isGroup ? onStartVideoCall : undefined}
+          callDisabled={callDisabled}
         />
 
         <MessageList

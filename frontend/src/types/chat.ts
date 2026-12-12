@@ -92,6 +92,15 @@ export interface TypingUserInfo {
   expiresAt: number;
 }
 
+export type CallType = "audio" | "video";
+export type CallStatus = "idle" | "outgoing" | "incoming" | "connecting" | "active";
+
+export interface IceServerConfig {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+}
+
 export type WsServerEvent =
   | { type: "auth.ok"; data: { user_id: number } }
   | { type: "auth.error"; data: { detail: string } }
@@ -134,5 +143,87 @@ export type WsServerEvent =
       type: "group.updated";
       data: {
         conversation: ConversationItemData;
+      };
+    }
+  | {
+      type: "call.invite";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        caller_id: number;
+        callee_id: number;
+        call_type: CallType;
+        caller_name: string;
+        caller_avatar_url: string | null;
+        ack?: boolean;
+      };
+    }
+  | {
+      type: "call.accept";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        accepted_by: number;
+      };
+    }
+  | {
+      type: "call.reject";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        rejected_by: number;
+      };
+    }
+  | {
+      type: "call.busy";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        from_user_id: number;
+        reason?: string;
+      };
+    }
+  | {
+      type: "call.end";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        ended_by: number | null;
+        reason?: string;
+      };
+    }
+  | {
+      type: "call.offer";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        from_user_id: number;
+        sdp: RTCSessionDescriptionInit;
+      };
+    }
+  | {
+      type: "call.answer";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        from_user_id: number;
+        sdp: RTCSessionDescriptionInit;
+      };
+    }
+  | {
+      type: "call.ice";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        from_user_id: number;
+        candidate: RTCIceCandidateInit;
+      };
+    }
+  | {
+      type: "call.error";
+      data: {
+        call_id?: string;
+        conversation_id?: number;
+        detail: string;
       };
     };

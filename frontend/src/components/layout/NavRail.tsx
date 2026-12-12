@@ -12,6 +12,7 @@ interface NavRailProps {
   user: User;
   activeTab: NavTab;
   unreadChatsCount: number;
+  hideMobileNav?: boolean;
   onSelectTab: (tab: NavTab) => void;
   onLogout: () => void;
 }
@@ -20,6 +21,7 @@ export function NavRail({
   user,
   activeTab,
   unreadChatsCount,
+  hideMobileNav = false,
   onSelectTab,
   onLogout,
 }: NavRailProps) {
@@ -136,10 +138,11 @@ export function NavRail({
       </aside>
 
       {/* Mobile <768px Bottom Nav Bar matching phone inside app ui */}
-      <nav
-        aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 h-16 bg-bg-rail border-t border-divider grid grid-cols-3 items-center px-4 z-20"
-      >
+      {!hideMobileNav && (
+        <nav
+          aria-label="Mobile navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 h-16 bg-bg-rail border-t border-divider grid grid-cols-3 items-center px-4 z-20"
+        >
         {navItems.map((item) => {
           const active = activeTab === item.id;
           return (
@@ -173,7 +176,8 @@ export function NavRail({
             </button>
           );
         })}
-      </nav>
+        </nav>
+      )}
     </>
   );
 }

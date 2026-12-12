@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, MoreHorizontal, Search, Users, Video } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, Phone, Search, Users, Video } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { showToast } from "@/components/ui/Toast";
 import { formatLastSeen } from "@/lib/format";
@@ -11,6 +11,9 @@ interface ChatHeaderProps {
   typingUsers: TypingUserInfo[];
   onBack: () => void;
   onToggleGroupInfo?: () => void;
+  onStartVoiceCall?: () => void;
+  onStartVideoCall?: () => void;
+  callDisabled?: boolean;
 }
 
 export function ChatHeader({
@@ -18,6 +21,9 @@ export function ChatHeader({
   typingUsers,
   onBack,
   onToggleGroupInfo,
+  onStartVoiceCall,
+  onStartVideoCall,
+  callDisabled = false,
 }: ChatHeaderProps) {
   let subtitle =
     conversation.type === "direct"
@@ -81,15 +87,32 @@ export function ChatHeader({
             <Users className="h-5 w-5" />
           </button>
         )}
-        <button
-          type="button"
-          aria-label="Video call (Coming Soon)"
-          title="Video call (Coming Soon)"
-          onClick={() => showToast("Calls — Coming Soon", "info")}
-          className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <Video className="h-5 w-5" />
-        </button>
+        {conversation.type === "direct" && (
+          <>
+            <button
+              type="button"
+              aria-label="Voice call"
+              title="Voice call"
+              disabled={callDisabled}
+              onClick={onStartVoiceCall}
+              className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1 rounded-xl sm:rounded-full sm:bg-bg-input text-text-primary hover:bg-bg-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Phone className="h-4 w-4 shrink-0" />
+              <span className="text-[10px] sm:text-xs font-medium leading-none">Voice</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Video call"
+              title="Video call"
+              disabled={callDisabled}
+              onClick={onStartVideoCall}
+              className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1 rounded-xl sm:rounded-full sm:bg-bg-input text-text-primary hover:bg-bg-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Video className="h-4 w-4 shrink-0" />
+              <span className="text-[10px] sm:text-xs font-medium leading-none">Video</span>
+            </button>
+          </>
+        )}
         <button
           type="button"
           aria-label="Search in conversation"

@@ -10,6 +10,7 @@ import type {
   ConversationItemData,
   CreateMessagePayload,
   GroupMemberData,
+  IceServerConfig,
   MessageData,
   MessagesPageResponse,
 } from "@/types/chat";
@@ -192,5 +193,11 @@ export const contactsApi = {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+};
+
+export const callsApi = {
+  getIceServers() {
+    return apiFetch<{ ice_servers: IceServerConfig[] }>("/calls/ice-servers");
   },
 };

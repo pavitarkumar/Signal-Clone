@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401 - register ORM metadata
-from app.api.routes import auth, contacts, conversations, messages, uploads, users
+from app.api.routes import auth, calls, contacts, conversations, messages, uploads, users
 from app.realtime import ws
 from app.core.config import settings
 from app.db.base import Base
@@ -42,6 +42,7 @@ app.include_router(contacts.router)
 app.include_router(conversations.router)
 app.include_router(messages.router)
 app.include_router(uploads.router)
+app.include_router(calls.router)
 app.include_router(ws.router)
 app.mount("/uploads", StaticFiles(directory=str(settings.upload_path)), name="uploads")
 

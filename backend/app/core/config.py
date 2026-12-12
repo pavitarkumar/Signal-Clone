@@ -15,12 +15,24 @@ class Settings(BaseSettings):
     seed_on_startup: bool = True
     otp_provider: str = "mock"
     firebase_project_id: str = ""
+    stun_urls: str = "stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302"
+    turn_urls: str = ""
+    turn_username: str = ""
+    turn_credential: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def stun_url_list(self) -> list[str]:
+        return [u.strip() for u in self.stun_urls.split(",") if u.strip()]
+
+    @property
+    def turn_url_list(self) -> list[str]:
+        return [u.strip() for u in self.turn_urls.split(",") if u.strip()]
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -10,6 +10,7 @@ from app.db.base import utcnow
 from app.db.session import get_db
 from app.models.user import Session as UserSession
 from app.models.user import User
+from app.realtime.calls import call_coordinator
 from app.realtime.events import (
     build_event,
     message_status_event,
@@ -32,6 +33,18 @@ from app.services.message_service import (
 router = APIRouter(tags=["realtime"])
 
 AUTH_TIMEOUT_SECONDS = 5.0
+CALL_EVENT_TYPES = frozenset(
+    {
+        "call.invite",
+        "call.accept",
+        "call.reject",
+        "call.offer",
+        "call.answer",
+        "call.ice",
+        "call.end",
+        "call.busy",
+    }
+)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -68,8 +81,12 @@ def _authenticate_token(websocket: WebSocket, token: str) -> User | None:
 async def _handle_client_event(websocket: WebSocket, user: User, raw: dict) -> None:
     event_type = raw.get("type")
     data = raw.get("data") if isinstance(raw.get("data"), dict) else raw
-    conv_id = data.get("conversation_id") if isinstance(data, dict) else None
 
+    if isinstance(event_type, str) and event_type in CALL_EVENT_TYPES and isinstance(data, dict):
+        await call_coordinator.handle_event(websocket, user, event_type, data, _open_db)
+        return
+
+    conv_id = data.get("conversation_id") if isinstance(data, dict) else None
     if not isinstance(conv_id, int):
         return
 
@@ -183,6 +200,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         pass
     finally:
         remaining = manager.disconnect(user.id, websocket)
+        await call_coordinator.handle_socket_disconnect(user.id, websocket, remaining, _open_db)
         if remaining == 0:
             now = utcnow()
             with _open_db(websocket) as db:

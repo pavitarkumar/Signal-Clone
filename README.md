@@ -68,6 +68,19 @@ App URL: `http://localhost:3000`
   - `UPLOAD_DIR=uploads`
   - `MAX_UPLOAD_MB=10`
   - `SESSION_TTL_HOURS=168`
+  - Optional WebRTC TURN (only needed for strict symmetric NATs; STUN is enabled by default):
+    - `STUN_URLS=stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302`
+    - `TURN_URLS=` / `TURN_USERNAME=` / `TURN_CREDENTIAL=`
+
+### 1-to-1 Voice & Video Calls (WebRTC + Free/Cheap TURN Setup)
+- **Signaling:** Handled over `/ws` (`call.invite`, `call.accept`, `call.reject`, `call.offer`, `call.answer`, `call.ice`, `call.end`, `call.busy`) strictly between two active members of a direct chat (no group calls).
+- **STUN by default:** `GET /calls/ice-servers` (Bearer-authenticated) returns public Google STUN servers out of the box, which covers local testing and most residential/mobile networks.
+- **Recommended Free / Low-Cost TURN Provider (for strict firewall/NAT networks):**
+  - **[Metered.ca Open Relay / Free Tier](https://www.metered.ca/tools/openrelay/)** (50 GB/month free) or **[Cloudflare Calls TURN](https://developers.cloudflare.com/calls/turn/)**.
+  - **Setup steps (Metered):**
+    1. Create a free Metered account -> **TURN Servers -> Add Credential**.
+    2. Copy the TURN URL (`turn:global.relay.metered.ca:80,turn:global.relay.metered.ca:443?transport=tcp`), `username`, and `password`.
+    3. Set `TURN_URLS`, `TURN_USERNAME`, and `TURN_CREDENTIAL` in Render -> Environment (or `backend/.env` locally) — credentials are served only to logged-in users via `GET /calls/ice-servers`.
 
 ### Frontend on Vercel
 - **Root Directory:** `frontend`

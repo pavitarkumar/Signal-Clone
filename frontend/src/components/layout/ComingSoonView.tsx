@@ -17,12 +17,12 @@ export function ComingSoonView({ section, onBackToChats }: ComingSoonViewProps) 
         <div className="h-14 w-14 rounded-2xl bg-bg-sidebar border border-divider mx-auto flex items-center justify-center text-accent">
           {isCalls ? <Phone className="h-6 w-6" /> : <Layers className="h-6 w-6" />}
         </div>
-        <h2 className="text-lg font-semibold text-text-primary capitalize">
-          {section} — Coming Soon
+        <h2 className="text-lg font-semibold text-text-primary">
+          {isCalls ? "1-to-1 Calls Are Live" : "Stories — Coming Soon"}
         </h2>
         <p className="text-xs text-text-secondary leading-relaxed">
           {isCalls
-            ? "Voice and video calling is outside the scope of this messaging demo and is queued for future releases."
+            ? "Open any 1-to-1 chat and tap the phone or video button in the chat header to start a WebRTC voice or video call. A dedicated call history tab is coming soon."
             : "Ephemeral 24-hour status Stories are planned as a Coming Soon placeholder in this assignment demo."}
         </p>
         <Button pill onClick={onBackToChats} className="text-xs py-2 px-5">

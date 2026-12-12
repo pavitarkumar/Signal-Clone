@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, WifiOff } from "lucide-react";
+import { CallOverlay } from "@/components/calls/CallOverlay";
 import { ContactsModal } from "@/components/chat-list/ContactsModal";
 import { NewGroupModal } from "@/components/group/NewGroupModal";
 import { ChatPane } from "@/components/layout/ChatPane";
@@ -12,6 +13,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { SettingsView } from "@/components/settings/SettingsView";
 import { showToast } from "@/components/ui/Toast";
 import { useSocket } from "@/hooks/useSocket";
+import { useWebRTC } from "@/hooks/useWebRTC";
 import { chatApi, contactsApi } from "@/lib/api";
 import { signalSocket } from "@/lib/socket";
 import { useAuthStore } from "@/store/auth";
@@ -56,6 +58,7 @@ export default function ChatsPage() {
   const [showGroupInfo, setShowGroupInfo] = useState(false);
 
   const socketStatus = useSocket(token, user && !isNewUser ? user.id : null);
+  const webrtc = useWebRTC(user && !isNewUser ? user.id : null);
 
   const loadContacts = useCallback(async () => {
     try {
@@ -118,6 +121,7 @@ export default function ChatsPage() {
   }
 
   async function handleLogout() {
+    webrtc.endCall("disconnect");
     signalSocket.disconnect();
     resetConversations();
     resetMessages();
@@ -167,11 +171,23 @@ export default function ChatsPage() {
         }}
       />
 
+      <CallOverlay
+        call={webrtc.call}
+        localStream={webrtc.localStream}
+        remoteStream={webrtc.remoteStream}
+        onAccept={() => void webrtc.acceptCall()}
+        onReject={() => webrtc.rejectCall()}
+        onEnd={() => webrtc.endCall("ended")}
+        onToggleMute={() => webrtc.toggleMute()}
+        onToggleCamera={() => webrtc.toggleCamera()}
+      />
+
       <div className="h-full w-full md:grid md:grid-cols-[72px_320px_1fr]">
         <NavRail
           user={user}
           activeTab={activeTab}
           unreadChatsCount={unreadChatsCount}
+          hideMobileNav={isMobileChatOpen}
           onSelectTab={(tab) => {
             setActiveTab(tab);
             if (tab !== "chats") selectConversation(null);
@@ -234,6 +250,13 @@ export default function ChatsPage() {
                 }}
                 onTypingStart={handleTypingStart}
                 onTypingStop={handleTypingStop}
+                onStartVoiceCall={() => {
+                  if (selectedConversation) void webrtc.startCall(selectedConversation, "audio");
+                }}
+                onStartVideoCall={() => {
+                  if (selectedConversation) void webrtc.startCall(selectedConversation, "video");
+                }}
+                callDisabled={Boolean(webrtc.call)}
               />
             </div>
           </>
