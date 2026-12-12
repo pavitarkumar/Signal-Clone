@@ -35,16 +35,16 @@ export function SettingsView({ user, onLogout, onBackToChats }: SettingsViewProp
         aria-label="Settings categories"
         className={`${
           mobileDetailOpen ? "hidden md:flex" : "flex"
-        } flex-col h-full w-full md:w-[320px] bg-bg-sidebar md:border-r border-divider p-3 pb-20 md:pb-4 overflow-y-auto shrink-0`}
+        } flex-col h-full w-full md:w-[320px] bg-bg-sidebar md:border-r border-divider px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] md:pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-4 overflow-y-auto shrink-0`}
       >
         <div className="flex items-center gap-2 px-1 pt-1 pb-3">
           <button
             type="button"
             onClick={onBackToChats}
             aria-label="Back to chats"
-            className="md:hidden h-8 w-8 rounded-full flex items-center justify-center hover:bg-bg-hover text-text-primary"
+            className="md:hidden h-[44px] w-[44px] rounded-full flex items-center justify-center hover:bg-bg-hover text-text-primary"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-5 w-5" />
           </button>
           <h1 className="text-[20px] font-bold text-text-primary tracking-tight">Settings</h1>
         </div>
@@ -70,7 +70,7 @@ export function SettingsView({ user, onLogout, onBackToChats }: SettingsViewProp
         <button
           type="button"
           onClick={() => selectSection("profile")}
-          className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors ${
+          className={`w-full px-3 py-2.5 min-h-[44px] rounded-xl flex items-center gap-3 text-sm font-medium transition-colors ${
             section === "profile"
               ? "bg-bg-selected text-text-primary"
               : "text-text-primary hover:bg-bg-hover"
@@ -91,7 +91,7 @@ export function SettingsView({ user, onLogout, onBackToChats }: SettingsViewProp
                 key={item.id}
                 type="button"
                 onClick={() => selectSection(item.id)}
-                className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-sm font-medium transition-colors ${
+                className={`w-full px-3 py-2.5 min-h-[44px] rounded-xl flex items-center justify-between text-sm font-medium transition-colors ${
                   active
                     ? "bg-bg-selected text-text-primary"
                     : "text-text-primary hover:bg-bg-hover"
@@ -114,7 +114,7 @@ export function SettingsView({ user, onLogout, onBackToChats }: SettingsViewProp
         <button
           type="button"
           onClick={onLogout}
-          className="mt-4 w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-sm font-medium text-red-600 hover:bg-bg-hover"
+          className="mt-4 w-full px-3 py-2.5 min-h-[44px] rounded-xl flex items-center gap-3 text-sm font-medium text-red-600 hover:bg-bg-hover"
         >
           <LogOut className="h-4 w-4" />
           <span>Log out</span>

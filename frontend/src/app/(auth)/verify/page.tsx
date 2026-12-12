@@ -162,7 +162,7 @@ export default function VerifyPage() {
 
   if (!hydrated || user || !pendingIdentifier) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-bg-window">
+      <main className="min-h-[100dvh] flex items-center justify-center bg-bg-window">
         <Loader2 className="h-7 w-7 animate-spin text-accent" />
       </main>
     );
@@ -190,7 +190,7 @@ export default function VerifyPage() {
           <Link
             href="/login"
             onClick={() => clearError()}
-            className="text-sm font-medium text-accent hover:underline"
+            className="inline-flex items-center min-h-[44px] md:min-h-0 text-sm font-medium text-accent hover:underline"
           >
             Wrong number or username?
           </Link>
@@ -198,9 +198,9 @@ export default function VerifyPage() {
       </div>
 
       {/* 6-box 3-3 OTP input matching phone otp verification screenshot */}
-      <div className="mt-7 flex items-center justify-center gap-2">
+      <div className="mt-7 flex items-center justify-center gap-1.5 sm:gap-2">
         {digits.map((digit, idx) => (
-          <div key={idx} className="flex items-center gap-2">
+          <div key={idx} className="flex items-center gap-1.5 sm:gap-2">
             <input
               ref={(el) => {
                 inputRefs.current[idx] = el;
@@ -215,7 +215,7 @@ export default function VerifyPage() {
               onChange={(e) => handleDigitChange(idx, e.target.value)}
               onKeyDown={(e) => handleKeyDown(idx, e)}
               disabled={loading}
-              className="h-12 w-10 sm:w-11 rounded-lg bg-bg-input text-center text-lg font-medium text-text-primary border border-transparent focus:border-accent focus:bg-bg-window focus:outline-none transition-colors"
+              className="h-[48px] w-[40px] sm:w-[44px] rounded-lg bg-bg-input text-center text-[18px] font-medium text-text-primary border border-transparent focus:border-accent focus:bg-bg-window focus:outline-none transition-colors"
             />
             {idx === 2 && <span className="text-text-secondary font-medium">-</span>}
           </div>
@@ -258,7 +258,7 @@ export default function VerifyPage() {
           type="button"
           disabled={countdown > 0 || loading}
           onClick={handleResend}
-          className={`font-medium ${
+          className={`min-h-[44px] md:min-h-0 px-1 inline-flex items-center font-medium ${
             countdown > 0
               ? "text-text-secondary/70 cursor-not-allowed"
               : "text-accent hover:underline"
@@ -271,7 +271,7 @@ export default function VerifyPage() {
           type="button"
           disabled={loading || digits.join("").length !== OTP_LENGTH}
           onClick={() => void submitCode(digits.join(""))}
-          className="font-medium text-accent hover:underline disabled:text-text-secondary/60 disabled:no-underline"
+          className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 px-2 inline-flex items-center justify-center font-medium text-accent hover:underline disabled:text-text-secondary/60 disabled:no-underline"
         >
           Verify
         </button>

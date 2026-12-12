@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { TypingIndicator } from "@/components/chat/TypingIndicator";
@@ -80,6 +80,19 @@ export function MessageList({
     }
   }, [conversationId, items, currentUserId, typingUsers.length]);
 
+  useEffect(() => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!vv) return;
+    const onViewportResize = () => {
+      const el = containerRef.current;
+      if (el && isNearBottomRef.current) {
+        el.scrollTop = el.scrollHeight;
+      }
+    };
+    vv.addEventListener("resize", onViewportResize);
+    return () => vv.removeEventListener("resize", onViewportResize);
+  }, []);
+
   function triggerLoadOlder() {
     const el = containerRef.current;
     if (!el || !hasMore || loadingMore || loadingInitial) return;
@@ -115,7 +128,7 @@ export function MessageList({
         <button
           type="button"
           onClick={onRetryLoad}
-          className="text-xs font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded px-2 py-1"
+          className="min-h-[44px] md:min-h-0 px-3 text-xs font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded py-1"
         >
           Try again
         </button>
@@ -138,7 +151,7 @@ export function MessageList({
     <div
       ref={containerRef}
       onScroll={handleScroll}
-      className="flex-1 overflow-y-auto px-4 md:px-6 py-4 bg-bg-window"
+      className="flex-1 min-h-0 overflow-y-auto px-3 md:px-6 py-4 bg-bg-window"
     >
       {hasMore && (
         <div className="flex justify-center pb-3">
@@ -151,7 +164,7 @@ export function MessageList({
             <button
               type="button"
               onClick={triggerLoadOlder}
-              className="text-xs font-medium text-accent hover:underline bg-bg-sidebar px-3 py-1 rounded-full border border-divider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="min-h-[44px] md:min-h-0 px-4 md:px-3 text-xs font-medium text-accent hover:underline bg-bg-sidebar py-1 rounded-full border border-divider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               Load older messages
             </button>

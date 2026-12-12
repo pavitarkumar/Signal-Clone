@@ -52,7 +52,7 @@ export function ToastContainer() {
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-20 md:bottom-5 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"
+      className="fixed top-[calc(4rem+env(safe-area-inset-top))] inset-x-3 md:top-auto md:left-auto md:bottom-5 md:right-4 z-50 flex flex-col gap-2 md:max-w-sm pointer-events-none"
     >
       {items.map((item) => (
         <div
@@ -72,9 +72,9 @@ export function ToastContainer() {
             type="button"
             aria-label="Dismiss notification"
             onClick={() => dismiss(item.id)}
-            className="text-text-secondary hover:text-text-primary rounded-full p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-[44px] w-[44px] -my-2 -mr-2 md:h-auto md:w-auto md:my-0 md:mr-0 flex items-center justify-center text-text-secondary hover:text-text-primary rounded-full md:p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4 md:h-3.5 md:w-3.5" />
           </button>
         </div>
       ))}

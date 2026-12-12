@@ -104,7 +104,7 @@ export function CallOverlay({
       role="dialog"
       aria-modal="true"
       aria-label={`Call with ${call.peerName}`}
-      className="fixed inset-0 z-50 flex flex-col justify-between bg-[#111318] text-white p-5 sm:p-8 select-none"
+      className="fixed inset-0 h-[100dvh] z-50 flex flex-col justify-between bg-[#111318] text-white px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-8 select-none"
     >
       {/* Dedicated audio element (never muted, independent of video stream updates) */}
       <audio ref={remoteAudioRef} autoPlay playsInline />
@@ -130,7 +130,7 @@ export function CallOverlay({
           <button
             type="button"
             onClick={() => void handleTapToHear()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-black px-3.5 py-1.5 text-xs font-semibold shadow-md animate-pulse"
+            className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 rounded-full bg-amber-400 hover:bg-amber-300 text-black px-4 py-2 sm:px-3.5 sm:py-1.5 text-xs font-semibold shadow-md animate-pulse"
           >
             <Volume2 className="h-3.5 w-3.5" />
             <span>Tap to hear</span>
@@ -161,7 +161,7 @@ export function CallOverlay({
 
       {/* Picture-in-picture self view */}
       {showLocalPreview && (
-        <div className="fixed right-4 bottom-24 sm:right-8 sm:bottom-28 z-20 w-24 h-36 sm:w-36 sm:h-48 rounded-2xl overflow-hidden bg-black/60 border border-white/20 shadow-2xl">
+        <div className="fixed right-4 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] sm:right-8 sm:bottom-28 z-20 w-24 h-36 sm:w-36 sm:h-48 rounded-2xl overflow-hidden bg-black/60 border border-white/20 shadow-2xl">
           <video
             ref={localVideoRef}
             autoPlay
@@ -211,7 +211,7 @@ export function CallOverlay({
               onClick={onToggleMute}
               aria-label={call.muted ? "Unmute microphone" : "Mute microphone"}
               aria-pressed={call.muted}
-              className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+              className={`h-[52px] w-[52px] sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                 call.muted ? "bg-white text-[#111318]" : "bg-white/15 hover:bg-white/25 text-white"
               }`}
             >
@@ -224,7 +224,7 @@ export function CallOverlay({
                 onClick={onToggleCamera}
                 aria-label={call.cameraOff ? "Turn camera on" : "Turn camera off"}
                 aria-pressed={call.cameraOff}
-                className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                className={`h-[52px] w-[52px] sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                   call.cameraOff
                     ? "bg-white text-[#111318]"
                     : "bg-white/15 hover:bg-white/25 text-white"
@@ -238,7 +238,7 @@ export function CallOverlay({
               type="button"
               onClick={onEnd}
               aria-label="End call"
-              className="h-12 w-14 sm:h-14 sm:w-16 rounded-full bg-red-600 hover:bg-red-700 flex items-center justify-center shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="h-[52px] w-[60px] sm:h-14 sm:w-16 rounded-full bg-red-600 hover:bg-red-700 flex items-center justify-center shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <PhoneOff className="h-5 w-5 text-white" />
             </button>

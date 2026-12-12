@@ -51,7 +51,7 @@ export function MessageBubble({
   return (
     <div className={`flex flex-col ${isOwn ? "items-end" : "items-start"} ${spacingCls}`}>
       <div
-        className={`flex items-end gap-2 max-w-[82%] md:max-w-[68%] ${
+        className={`flex items-end gap-2 max-w-[80%] md:max-w-[68%] ${
           isOwn ? "flex-row-reverse" : "flex-row"
         }`}
       >
@@ -69,7 +69,7 @@ export function MessageBubble({
         )}
 
         <div
-          className={`px-3.5 py-2 text-[14px] leading-[1.4] break-words ${radiusCls} ${
+          className={`px-3.5 py-2 text-[14px] leading-[1.4] break-words [overflow-wrap:anywhere] ${radiusCls} ${
             isOwn
               ? message.sendFailed
                 ? "bg-red-600 text-white"

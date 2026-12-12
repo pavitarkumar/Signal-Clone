@@ -45,13 +45,13 @@ export function ChatHeader({
   }
 
   return (
-    <header className="h-[60px] px-3 md:px-4 border-b border-divider bg-bg-window flex items-center justify-between gap-3 shrink-0">
-      <div className="flex items-center gap-2.5 min-w-0">
+    <header className="min-h-[60px] pt-[env(safe-area-inset-top)] md:pt-0 px-1.5 md:px-4 border-b border-divider bg-bg-window flex items-center justify-between gap-1.5 md:gap-3 shrink-0">
+      <div className="flex items-center gap-1.5 md:gap-2.5 min-w-0">
         <button
           type="button"
           onClick={onBack}
           aria-label="Back to chats"
-          className="md:hidden h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+          className="md:hidden h-[44px] w-[44px] rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
@@ -60,7 +60,7 @@ export function ChatHeader({
           type="button"
           onClick={conversation.type === "group" ? onToggleGroupInfo : undefined}
           disabled={conversation.type !== "group"}
-          className={`flex items-center gap-2.5 min-w-0 text-left ${
+          className={`flex items-center gap-2.5 min-w-0 min-h-[44px] md:min-h-0 text-left ${
             conversation.type === "group" ? "hover:opacity-85 cursor-pointer" : "cursor-default"
           }`}
         >
@@ -75,14 +75,14 @@ export function ChatHeader({
         </button>
       </div>
 
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center gap-0.5 md:gap-1 shrink-0">
         {conversation.type === "group" && onToggleGroupInfo && (
           <button
             type="button"
             aria-label="Group info"
             title="Group info"
             onClick={onToggleGroupInfo}
-            className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <Users className="h-5 w-5" />
           </button>
@@ -95,10 +95,10 @@ export function ChatHeader({
               title="Voice call"
               disabled={callDisabled}
               onClick={onStartVoiceCall}
-              className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1 rounded-xl sm:rounded-full sm:bg-bg-input text-text-primary hover:bg-bg-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-[44px] w-[44px] md:h-9 md:w-auto md:px-3 md:py-1 rounded-full md:bg-bg-input flex items-center justify-center md:gap-1.5 text-text-primary hover:bg-bg-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <Phone className="h-4 w-4 shrink-0" />
-              <span className="text-[10px] sm:text-xs font-medium leading-none">Voice</span>
+              <Phone className="h-5 w-5 md:h-4 md:w-4 shrink-0" />
+              <span className="hidden md:inline text-xs font-medium leading-none">Voice</span>
             </button>
             <button
               type="button"
@@ -106,10 +106,10 @@ export function ChatHeader({
               title="Video call"
               disabled={callDisabled}
               onClick={onStartVideoCall}
-              className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1 rounded-xl sm:rounded-full sm:bg-bg-input text-text-primary hover:bg-bg-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-[44px] w-[44px] md:h-9 md:w-auto md:px-3 md:py-1 rounded-full md:bg-bg-input flex items-center justify-center md:gap-1.5 text-text-primary hover:bg-bg-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <Video className="h-4 w-4 shrink-0" />
-              <span className="text-[10px] sm:text-xs font-medium leading-none">Video</span>
+              <Video className="h-5 w-5 md:h-4 md:w-4 shrink-0" />
+              <span className="hidden md:inline text-xs font-medium leading-none">Video</span>
             </button>
           </>
         )}
@@ -118,7 +118,7 @@ export function ChatHeader({
           aria-label="Search in conversation"
           title="Search in conversation"
           onClick={() => document.getElementById("sidebar-search-input")?.focus()}
-          className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="hidden md:flex h-9 w-9 rounded-full items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Search className="h-5 w-5" />
         </button>
@@ -133,7 +133,7 @@ export function ChatHeader({
               showToast(`Chatting with ${conversation.title} (simulated encryption)`, "info");
             }
           }}
-          className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <MoreHorizontal className="h-5 w-5" />
         </button>

@@ -73,6 +73,7 @@ body {
   height: 100%;
   margin: 0;
   padding: 0;
+  overflow-x: hidden;
   background-color: var(--color-bg-window);
   color: var(--color-text-primary);
   font-size: 14px;

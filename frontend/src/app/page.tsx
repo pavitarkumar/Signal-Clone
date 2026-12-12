@@ -41,7 +41,7 @@ export default function WelcomePage() {
 
   if (!hydrated || user) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-bg-window">
+      <main className="min-h-[100dvh] flex items-center justify-center bg-bg-window">
         <Loader2 className="h-7 w-7 animate-spin text-accent" />
       </main>
     );

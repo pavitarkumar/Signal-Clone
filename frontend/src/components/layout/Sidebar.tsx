@@ -50,6 +50,7 @@ export function Sidebar({
   onOpenSettings,
 }: SidebarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
   const toggleTheme = useSettingsStore((s) => s.toggleTheme);
 
@@ -146,59 +147,111 @@ export function Sidebar({
         </div>
       </header>
 
-      {/* Mobile <768px Top Bar */}
-      <header className="md:hidden flex items-center justify-between px-4 h-14 shrink-0">
+      {/* Mobile <768px Top Bar matching phone inside app ui */}
+      <header className="md:hidden flex items-center justify-between px-3 pt-[env(safe-area-inset-top)] min-h-[calc(56px+env(safe-area-inset-top))] shrink-0 relative">
         <button
           type="button"
           onClick={onOpenSettings}
           aria-label="Open settings"
-          className="flex items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="flex items-center gap-2.5 min-h-[44px] px-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Avatar name={user.display_name || "Me"} src={user.avatar_url} size="sm" />
           <RelayLogo size="xs" />
-          <span className="text-lg font-semibold text-text-primary">Relay</span>
+          <span className="text-[19px] font-semibold text-text-primary tracking-tight">Relay</span>
         </button>
-        <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            aria-label={effectiveTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            onClick={() => toggleTheme()}
-            className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            {effectiveTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
+        <div className="flex items-center gap-0.5 relative">
           <button
             type="button"
             aria-label="Search chats"
             onClick={() => document.getElementById("sidebar-search-input")?.focus()}
-            className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-[44px] w-[44px] rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <Search className="h-5 w-5" />
           </button>
           <button
             type="button"
-            aria-label="Settings"
-            onClick={onOpenSettings}
-            className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Settings className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Log out"
-            onClick={onLogout}
-            className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="New group"
-            onClick={onNewGroup}
-            className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            aria-label="More options"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="h-[44px] w-[44px] rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <MoreVertical className="h-5 w-5" />
           </button>
+
+          {mobileMenuOpen && (
+            <div className="absolute right-0 top-12 w-52 rounded-2xl border border-divider bg-bg-window shadow-xl py-1.5 z-30">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onNewGroup();
+                }}
+                className="w-full min-h-[44px] px-4 py-2 text-left text-sm text-text-primary hover:bg-bg-hover flex items-center gap-3"
+              >
+                <Users className="h-4 w-4 text-text-secondary" />
+                <span>New group</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenContacts();
+                }}
+                className="w-full min-h-[44px] px-4 py-2 text-left text-sm text-text-primary hover:bg-bg-hover flex items-center gap-3"
+              >
+                <SquarePen className="h-4 w-4 text-text-secondary" />
+                <span>Contacts &amp; add</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  toggleTheme();
+                }}
+                className="w-full min-h-[44px] px-4 py-2 text-left text-sm text-text-primary hover:bg-bg-hover flex items-center gap-3"
+              >
+                {effectiveTheme === "dark" ? (
+                  <Sun className="h-4 w-4 text-text-secondary" />
+                ) : (
+                  <Moon className="h-4 w-4 text-text-secondary" />
+                )}
+                <span>{effectiveTheme === "dark" ? "Light mode" : "Dark mode"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenSettings();
+                }}
+                className="w-full min-h-[44px] px-4 py-2 text-left text-sm text-text-primary hover:bg-bg-hover flex items-center gap-3"
+              >
+                <Settings className="h-4 w-4 text-text-secondary" />
+                <span>Settings</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onRetry();
+                }}
+                className="w-full min-h-[44px] px-4 py-2 text-left text-sm text-text-primary hover:bg-bg-hover flex items-center gap-3"
+              >
+                <RefreshCw className="h-4 w-4 text-text-secondary" />
+                <span>Refresh list</span>
+              </button>
+              <div className="my-1 border-t border-divider" />
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onLogout();
+                }}
+                className="w-full min-h-[44px] px-4 py-2 text-left text-sm text-red-600 hover:bg-bg-hover flex items-center gap-3"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Log out</span>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -210,7 +263,7 @@ export function Sidebar({
       />
 
       {/* Scrollable Chat & Contact Search List */}
-      <div className="flex-1 overflow-y-auto pb-20 md:pb-3 space-y-0.5">
+      <div className="flex-1 min-h-0 overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-3 space-y-0.5">
         {loading && conversations.length === 0 ? (
           <div className="px-4 py-3 space-y-3" aria-label="Loading conversations">
             {[1, 2, 3, 4, 5].map((n) => (
@@ -226,7 +279,11 @@ export function Sidebar({
         ) : error ? (
           <div className="m-4 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3.5 text-xs text-[var(--color-danger-text)] space-y-2">
             <p>{error}</p>
-            <button type="button" onClick={onRetry} className="font-semibold text-accent hover:underline">
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-[44px] md:min-h-0 px-2 font-semibold text-accent hover:underline"
+            >
               Retry
             </button>
           </div>
@@ -243,7 +300,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={onOpenContacts}
-              className="mt-2 inline-flex items-center rounded-full bg-accent px-4 py-1.5 text-xs font-medium text-white hover:bg-[var(--color-accent-hover)]"
+              className="mt-2 inline-flex items-center min-h-[44px] md:min-h-0 rounded-full bg-accent px-5 py-2 md:px-4 md:py-1.5 text-xs font-medium text-white hover:bg-[var(--color-accent-hover)]"
             >
               Find contacts
             </button>
@@ -272,7 +329,7 @@ export function Sidebar({
                       key={`search-c-${c.user_id}`}
                       type="button"
                       onClick={() => onStartDirectChat(c.user_id)}
-                      className="w-[calc(100%-16px)] mx-2 px-2.5 py-2 rounded-xl flex items-center gap-3 text-left hover:bg-bg-hover"
+                      className="w-[calc(100%-16px)] mx-2 px-2.5 py-2.5 min-h-[44px] rounded-xl flex items-center gap-3 text-left hover:bg-bg-hover"
                     >
                       <Avatar name={label} src={c.avatar_url} size="md" />
                       <div className="min-w-0 flex-1">
@@ -295,7 +352,7 @@ export function Sidebar({
         type="button"
         aria-label="New message"
         onClick={onOpenContacts}
-        className="md:hidden fixed right-4 bottom-20 h-14 w-14 rounded-2xl bg-[var(--color-fab-bg)] text-[var(--color-fab-text)] shadow-md flex items-center justify-center hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent z-10"
+        className="md:hidden fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] h-14 w-14 rounded-2xl bg-[var(--color-fab-bg)] text-[var(--color-fab-text)] shadow-md flex items-center justify-center hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent z-10"
       >
         <Pencil className="h-5 w-5" />
       </button>

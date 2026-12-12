@@ -130,15 +130,15 @@ export function GroupInfoPanel({
   return (
     <aside
       aria-label="Group info"
-      className="fixed inset-0 z-30 md:static md:inset-auto md:z-auto w-full md:w-[320px] h-full border-l border-divider bg-bg-window flex flex-col shrink-0"
+      className="fixed inset-0 z-30 md:static md:inset-auto md:z-auto w-full md:w-[320px] h-[100dvh] md:h-full border-l border-divider bg-bg-window flex flex-col shrink-0"
     >
-      <header className="h-[60px] px-4 border-b border-divider flex items-center justify-between shrink-0">
+      <header className="min-h-[60px] pt-[env(safe-area-inset-top)] md:pt-0 px-3 md:px-4 border-b border-divider flex items-center justify-between shrink-0">
         <h3 className="text-[15px] font-semibold text-text-primary">Group info</h3>
         <button
           type="button"
           aria-label="Close group info"
           onClick={onClose}
-          className="h-8 w-8 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="h-[44px] w-[44px] md:h-8 md:w-8 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <X className="h-4 w-4" />
         </button>
@@ -223,7 +223,7 @@ export function GroupInfoPanel({
                         type="button"
                         onClick={() => setRemoveTarget(m)}
                         aria-label={`Remove ${m.display_name}`}
-                        className="text-xs font-medium text-[var(--color-danger-text)] hover:bg-[var(--color-danger-bg)] px-2.5 py-1 rounded-full shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="min-h-[44px] md:min-h-0 px-3 md:px-2.5 py-1 text-xs font-medium text-[var(--color-danger-text)] hover:bg-[var(--color-danger-bg)] rounded-full shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         Remove
                       </button>
@@ -237,7 +237,7 @@ export function GroupInfoPanel({
       </div>
 
       {conversation.is_member && (
-        <div className="p-4 border-t border-divider shrink-0">
+        <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-4 border-t border-divider shrink-0">
           <Button
             variant="secondary"
             pill
@@ -251,16 +251,16 @@ export function GroupInfoPanel({
       )}
 
       <Modal open={addOpen} title="Add members" onClose={() => setAddOpen(false)}>
-        <div className="space-y-4">
+        <div className="flex flex-col h-full md:block space-y-4">
           <input
             type="text"
             value={addSearch}
             onChange={(e) => setAddSearch(e.target.value)}
             placeholder="Search people..."
             aria-label="Search people to add to group"
-            className="w-full rounded-full bg-bg-input px-4 py-2 text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-accent/35"
+            className="w-full rounded-full bg-bg-input px-4 py-2.5 md:py-2 min-h-[44px] md:min-h-0 text-[16px] md:text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-accent/35"
           />
-          <div className="max-h-60 overflow-y-auto divide-y divide-divider/60 border border-divider rounded-xl">
+          <div className="flex-1 min-h-0 md:flex-none md:max-h-60 overflow-y-auto divide-y divide-divider/60 border border-divider rounded-xl">
             {candidates.length === 0 ? (
               <p className="py-6 text-center text-xs text-text-secondary">
                 No additional users available
@@ -278,7 +278,7 @@ export function GroupInfoPanel({
                         prev.includes(u.id) ? prev.filter((id) => id !== u.id) : [...prev, u.id]
                       )
                     }
-                    className="w-full px-3 py-2.5 flex items-center justify-between hover:bg-bg-hover text-left"
+                    className="w-full px-3 py-2.5 min-h-[48px] flex items-center justify-between hover:bg-bg-hover text-left"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Avatar name={label} src={u.avatar_url} size="sm" />

@@ -141,7 +141,7 @@ export function NavRail({
       {!hideMobileNav && (
         <nav
           aria-label="Mobile navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 h-16 bg-bg-rail border-t border-divider grid grid-cols-3 items-center px-4 z-20"
+          className="md:hidden fixed bottom-0 inset-x-0 min-h-[calc(64px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-bg-rail border-t border-divider grid grid-cols-3 items-center px-4 z-20"
         >
         {navItems.map((item) => {
           const active = activeTab === item.id;
@@ -152,7 +152,7 @@ export function NavRail({
               aria-label={item.label}
               aria-current={active ? "page" : undefined}
               onClick={() => onSelectTab(item.id)}
-              className="flex flex-col items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-xl py-1"
+              className="flex flex-col items-center justify-center gap-1 min-h-[48px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-xl py-1"
             >
               <span
                 className={`relative px-5 py-1 rounded-full transition-colors ${

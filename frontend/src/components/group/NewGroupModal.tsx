@@ -93,7 +93,7 @@ export function NewGroupModal({ open, onClose, onCreated }: NewGroupModalProps) 
   return (
     <Modal open={open} title="New group" onClose={onClose}>
       {step === "members" ? (
-        <div className="space-y-4">
+        <div className="flex flex-col h-full md:block space-y-4">
           <div className="relative">
             <Search className="h-4 w-4 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -102,7 +102,7 @@ export function NewGroupModal({ open, onClose, onCreated }: NewGroupModalProps) 
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search people by name or username"
               aria-label="Search people to add"
-              className="w-full rounded-full bg-bg-input pl-9 pr-4 py-2 text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-accent/35"
+              className="w-full rounded-full bg-bg-input pl-9 pr-4 py-2.5 md:py-2 min-h-[44px] md:min-h-0 text-[16px] md:text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-accent/35"
             />
           </div>
 
@@ -127,7 +127,7 @@ export function NewGroupModal({ open, onClose, onCreated }: NewGroupModalProps) 
             </div>
           )}
 
-          <div className="max-h-64 overflow-y-auto divide-y divide-divider/60 border border-divider rounded-xl">
+          <div className="flex-1 min-h-0 md:flex-none md:max-h-64 overflow-y-auto divide-y divide-divider/60 border border-divider rounded-xl">
             {searching && candidates.length === 0 ? (
               <div className="py-8 flex justify-center">
                 <Loader2 className="h-5 w-5 animate-spin text-accent" />
@@ -145,7 +145,7 @@ export function NewGroupModal({ open, onClose, onCreated }: NewGroupModalProps) 
                     key={u.id}
                     type="button"
                     onClick={() => toggleUser(u)}
-                    className="w-full px-3 py-2.5 flex items-center justify-between gap-3 hover:bg-bg-hover text-left transition-colors"
+                    className="w-full px-3 py-2.5 min-h-[48px] flex items-center justify-between gap-3 hover:bg-bg-hover text-left transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Avatar name={label} src={u.avatar_url} size="sm" />
@@ -194,7 +194,7 @@ export function NewGroupModal({ open, onClose, onCreated }: NewGroupModalProps) 
           <button
             type="button"
             onClick={() => setStep("members")}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-text-primary"
+            className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 text-xs font-medium text-text-secondary hover:text-text-primary"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to members ({selected.length})</span>

@@ -156,7 +156,7 @@ export default function ChatsPage() {
 
   if (!hydrated) {
     return (
-      <main className="h-screen flex items-center justify-center bg-bg-window">
+      <main className="h-[100dvh] flex items-center justify-center bg-bg-window">
         <Loader2 className="h-7 w-7 animate-spin text-accent" aria-label="Loading workspace" />
       </main>
     );
@@ -164,7 +164,7 @@ export default function ChatsPage() {
 
   if (!user && token && sessionError) {
     return (
-      <main className="h-screen flex items-center justify-center bg-bg-window px-4">
+      <main className="h-[100dvh] flex items-center justify-center bg-bg-window px-4">
         <div className="max-w-sm w-full rounded-2xl border border-divider bg-bg-sidebar p-6 text-center space-y-4">
           <WifiOff className="h-8 w-8 text-amber-500 mx-auto" />
           <div className="space-y-1">
@@ -193,7 +193,7 @@ export default function ChatsPage() {
 
   if (!user || isNewUser) {
     return (
-      <main className="h-screen flex items-center justify-center bg-bg-window">
+      <main className="h-[100dvh] flex items-center justify-center bg-bg-window">
         <Loader2 className="h-7 w-7 animate-spin text-accent" aria-label="Loading workspace" />
       </main>
     );
@@ -205,11 +205,11 @@ export default function ChatsPage() {
   const isMobileChatOpen = activeTab === "chats" && selectedConversation !== null;
 
   return (
-    <main className="h-screen w-screen overflow-hidden bg-bg-window">
+    <main className="h-[100dvh] w-full overflow-hidden bg-bg-window">
       {socketStatus === "disconnected" && (
         <div
           role="status"
-          className="fixed bottom-20 md:bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-amber-600 text-white text-xs px-3.5 py-1.5 shadow-md flex items-center gap-1.5"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-amber-600 text-white text-xs px-3.5 py-1.5 shadow-md flex items-center gap-1.5"
         >
           <WifiOff className="h-3.5 w-3.5" />
           <span>Disconnected — reconnecting...</span>
@@ -266,7 +266,7 @@ export default function ChatsPage() {
             <div
               className={`${
                 isMobileChatOpen ? "hidden md:flex" : "flex"
-              } h-full min-w-0 relative overflow-visible`}
+              } h-full w-full md:w-auto min-w-0 relative overflow-visible`}
             >
               <Sidebar
                 user={user}
@@ -314,7 +314,7 @@ export default function ChatsPage() {
             <div
               className={`${
                 isMobileChatOpen ? "flex" : "hidden md:flex"
-              } h-full min-w-0 overflow-hidden`}
+              } h-full w-full md:w-auto min-w-0 min-h-0 overflow-hidden`}
             >
               <ChatPane
                 conversation={selectedConversation}

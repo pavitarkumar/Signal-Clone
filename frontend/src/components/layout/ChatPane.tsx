@@ -74,10 +74,10 @@ export function ChatPane({
   const isGroup = conversation.type === "group";
 
   return (
-    <div className="flex h-full w-full overflow-hidden">
+    <div className="flex h-full w-full min-h-0 overflow-hidden">
       <section
         aria-label={`Chat with ${conversation.title}`}
-        className="flex flex-col flex-1 h-full min-w-0 bg-bg-window overflow-hidden"
+        className="flex flex-col flex-1 h-full min-w-0 min-h-0 bg-bg-window overflow-hidden"
       >
         <ChatHeader
           conversation={conversation}

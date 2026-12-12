@@ -103,31 +103,31 @@ export function Composer({
   }
 
   return (
-    <div className="border-t border-divider bg-bg-window px-3 md:px-4 py-2.5 shrink-0">
+    <div className="border-t border-divider bg-bg-window px-2.5 md:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:py-2.5 shrink-0">
       {featureHint && (
         <p className="text-[11px] text-text-secondary mb-1.5 px-2">
           Attachments and emoji picker are planned in Phase 7.
         </p>
       )}
 
-      <form onSubmit={handleSubmit} className="flex items-end gap-2">
+      <form onSubmit={handleSubmit} className="flex items-end gap-1.5 md:gap-2">
         <button
           type="button"
           aria-label="Attach file"
           title="Attachments (Phase 7)"
           onClick={() => setFeatureHint(true)}
-          className="h-9 w-9 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+          className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
         >
           <Plus className="h-5 w-5" />
         </button>
 
-        <div className="flex-1 flex items-end rounded-[22px] bg-bg-input px-3.5 py-2 border border-transparent focus-within:border-accent/40 focus-within:bg-bg-window transition-colors">
+        <div className="flex-1 flex items-center md:items-end min-w-0 rounded-[22px] bg-bg-input px-3 md:px-3.5 py-1.5 md:py-2 border border-transparent focus-within:border-accent/40 focus-within:bg-bg-window transition-colors">
           <button
             type="button"
             aria-label="Insert emoji"
             title="Emoji"
             onClick={() => setFeatureHint(true)}
-            className="text-text-secondary hover:text-text-primary mr-2 mb-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-full shrink-0"
+            className="h-[44px] w-[44px] -my-2 -ml-1.5 mr-1 md:h-auto md:w-auto md:my-0 md:ml-0 md:mr-2 md:mb-0.5 flex items-center justify-center text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-full shrink-0"
           >
             <Smile className="h-5 w-5" />
           </button>
@@ -140,7 +140,7 @@ export function Composer({
             onKeyDown={handleKeyDown}
             placeholder="Signal message"
             aria-label="Message input"
-            className="flex-1 resize-none bg-transparent text-sm text-text-primary placeholder:text-text-secondary focus:outline-none max-h-28 leading-5"
+            className="flex-1 min-w-0 resize-none bg-transparent text-[16px] md:text-sm text-text-primary placeholder:text-text-secondary focus:outline-none max-h-28 leading-[22px] md:leading-5 py-1 md:py-0"
           />
         </div>
 
@@ -149,7 +149,7 @@ export function Composer({
             type="submit"
             aria-label="Send message"
             title="Send message"
-            className="h-9 w-9 rounded-full bg-accent text-white flex items-center justify-center hover:bg-[var(--color-accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+            className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full bg-accent text-white flex items-center justify-center hover:bg-[var(--color-accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
           >
             <SendHorizontal className="h-4 w-4" />
           </button>
@@ -159,7 +159,7 @@ export function Composer({
             aria-label="Voice message"
             title="Voice message"
             onClick={() => setFeatureHint(true)}
-            className="h-9 w-9 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+            className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
           >
             <Mic className="h-5 w-5" />
           </button>

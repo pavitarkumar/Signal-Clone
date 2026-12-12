@@ -125,7 +125,7 @@ export default function LoginPage() {
 
   if (!hydrated || user) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-bg-window">
+      <main className="min-h-[100dvh] flex items-center justify-center bg-bg-window">
         <Loader2 className="h-7 w-7 animate-spin text-accent" />
       </main>
     );
@@ -146,7 +146,7 @@ export default function LoginPage() {
       <div className="flex items-center justify-between mb-6">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-text-primary"
+          className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-1 -ml-1 text-xs font-medium text-text-secondary hover:text-text-primary"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back</span>
@@ -180,7 +180,7 @@ export default function LoginPage() {
                 setLocalError(null);
                 clearError();
               }}
-              className="w-[104px] shrink-0 rounded-lg bg-bg-input border border-divider px-2 text-sm font-medium text-text-primary focus:border-accent focus:bg-bg-window focus:outline-none disabled:opacity-50"
+              className="w-[96px] sm:w-[104px] min-h-[44px] shrink-0 rounded-lg bg-bg-input border border-divider px-2 text-[16px] md:text-sm font-medium text-text-primary focus:border-accent focus:bg-bg-window focus:outline-none disabled:opacity-50"
             >
               {COUNTRY_CODES.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -210,7 +210,7 @@ export default function LoginPage() {
                     clearError();
                   }
                 }}
-                className={`w-full rounded-b-lg border-x border-b-2 bg-bg-input px-3.5 pb-2 pt-0.5 text-base text-text-primary placeholder:text-text-secondary/60 focus:outline-none ${
+                className={`w-full rounded-b-lg border-x border-b-2 bg-bg-input px-3.5 pb-2 pt-0.5 text-[16px] md:text-base text-text-primary placeholder:text-text-secondary/60 focus:outline-none ${
                   displayError
                     ? "border-red-500"
                     : "border-x-divider border-b-accent focus:border-b-accent focus:bg-bg-window"
@@ -229,7 +229,7 @@ export default function LoginPage() {
               type="button"
               disabled={loading}
               onClick={() => handleDemo("pavitar")}
-              className="text-xs font-medium text-accent hover:underline disabled:opacity-50"
+              className="min-h-[44px] md:min-h-0 inline-flex items-center px-1 text-xs font-medium text-accent hover:underline disabled:opacity-50"
             >
               {demoLoading === "pavitar" ? "Signing in..." : "Try Pavitar"}
             </button>
@@ -238,7 +238,7 @@ export default function LoginPage() {
               type="button"
               disabled={loading}
               onClick={() => handleDemo("maya")}
-              className="text-xs font-medium text-accent hover:underline disabled:opacity-50"
+              className="min-h-[44px] md:min-h-0 inline-flex items-center px-1 text-xs font-medium text-accent hover:underline disabled:opacity-50"
             >
               {demoLoading === "maya" ? "Signing in..." : "Try Maya"}
             </button>

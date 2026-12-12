@@ -94,17 +94,17 @@ export function SettingsDetailPane({
   }
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-bg-window p-5 md:p-10 pb-24 md:pb-10">
+    <div className="flex-1 h-full overflow-y-auto bg-bg-window px-4 md:px-10 pt-[calc(1rem+env(safe-area-inset-top))] md:py-10 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
       <div className="max-w-lg mx-auto space-y-6">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 md:gap-3">
           {onMobileBack && (
             <button
               type="button"
               onClick={onMobileBack}
               aria-label="Back to settings"
-              className="md:hidden h-8 w-8 rounded-full flex items-center justify-center hover:bg-bg-hover text-text-primary"
+              className="md:hidden h-[44px] w-[44px] rounded-full flex items-center justify-center hover:bg-bg-hover text-text-primary"
             >
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="h-5 w-5" />
             </button>
           )}
           <h2 className="text-lg font-semibold text-text-primary flex-1 text-center md:text-left capitalize">
@@ -327,15 +327,19 @@ function SettingToggle({
         aria-checked={checked}
         aria-label={label}
         onClick={onToggle}
-        className={`relative h-6 w-11 rounded-full transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-          checked ? "bg-accent" : "bg-bg-selected"
-        }`}
+        className="min-h-[44px] min-w-[44px] flex items-center justify-end shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-xl"
       >
         <span
-          className={`block h-5 w-5 rounded-full bg-white shadow transition-transform translate-y-0.5 ${
-            checked ? "translate-x-5" : "translate-x-0.5"
+          className={`relative h-6 w-11 rounded-full transition-colors ${
+            checked ? "bg-accent" : "bg-bg-selected"
           }`}
-        />
+        >
+          <span
+            className={`block h-5 w-5 rounded-full bg-white shadow transition-transform translate-y-0.5 ${
+              checked ? "translate-x-5" : "translate-x-0.5"
+            }`}
+          />
+        </span>
       </button>
     </div>
   );

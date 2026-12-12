@@ -137,7 +137,7 @@ export function ContactsModal({
 
   return (
     <Modal open={open} title="New message" onClose={onClose}>
-      <div className="space-y-3">
+        <div className="flex flex-col h-full md:block space-y-3">
         <div className="relative">
           <Search className="h-4 w-4 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -146,7 +146,7 @@ export function ContactsModal({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search name, @username, or number"
             aria-label="Search contacts"
-            className="w-full rounded-full bg-bg-input pl-9 pr-4 py-2 text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-accent/35"
+            className="w-full rounded-full bg-bg-input pl-9 pr-4 py-2.5 md:py-2 min-h-[44px] md:min-h-0 text-[16px] md:text-sm text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-accent/35"
           />
         </div>
 
@@ -157,7 +157,7 @@ export function ContactsModal({
               onClose();
               onOpenNewGroup();
             }}
-            className="flex items-center gap-2 rounded-xl border border-divider px-3 py-2 text-xs font-medium text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="flex items-center justify-center md:justify-start gap-2 min-h-[44px] md:min-h-0 rounded-xl border border-divider px-3 py-2 text-xs font-medium text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <Users className="h-4 w-4 text-accent" />
             <span>New group</span>
@@ -168,7 +168,7 @@ export function ContactsModal({
               setError(null);
               setShowAddForm((v) => !v);
             }}
-            className="flex items-center gap-2 rounded-xl border border-divider px-3 py-2 text-xs font-medium text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="flex items-center justify-center md:justify-start gap-2 min-h-[44px] md:min-h-0 rounded-xl border border-divider px-3 py-2 text-xs font-medium text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {showAddForm ? (
               <X className="h-4 w-4 text-text-secondary" />
@@ -203,7 +203,7 @@ export function ContactsModal({
 
         {error && <p className="text-xs text-red-600">{error}</p>}
 
-        <div className="max-h-72 overflow-y-auto border border-divider rounded-xl divide-y divide-divider/60">
+        <div className="flex-1 min-h-0 md:flex-none md:max-h-72 overflow-y-auto border border-divider rounded-xl divide-y divide-divider/60">
           {loading && contacts.length === 0 && people.length === 0 ? (
             <div className="py-8 flex justify-center">
               <Loader2 className="h-5 w-5 animate-spin text-accent" />
@@ -227,7 +227,7 @@ export function ContactsModal({
                         type="button"
                         disabled={openingId === c.user_id}
                         onClick={() => void handleStartChat(c.user_id)}
-                        className="w-full px-3 py-2.5 flex items-center justify-between gap-3 hover:bg-bg-hover text-left transition-colors"
+                        className="w-full px-3 py-2.5 min-h-[48px] flex items-center justify-between gap-3 hover:bg-bg-hover text-left transition-colors"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <Avatar name={label} src={c.avatar_url} size="sm" />
@@ -255,13 +255,13 @@ export function ContactsModal({
                     return (
                       <div
                         key={`u-${u.id}`}
-                        className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-bg-hover"
+                        className="px-3 py-2 min-h-[48px] flex items-center justify-between gap-2 hover:bg-bg-hover"
                       >
                         <button
                           type="button"
                           disabled={openingId === u.id}
                           onClick={() => void handleStartChat(u.id)}
-                          className="flex-1 flex items-center gap-2.5 min-w-0 text-left"
+                          className="flex-1 flex items-center gap-2.5 min-w-0 min-h-[44px] md:min-h-0 text-left"
                         >
                           <Avatar name={label} src={u.avatar_url} size="sm" />
                           <div className="min-w-0">
@@ -276,9 +276,9 @@ export function ContactsModal({
                           onClick={() => void handleQuickSave(u)}
                           aria-label={`Save ${label} to contacts`}
                           title="Add to contacts"
-                          className="h-7 w-7 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-selected hover:text-accent shrink-0"
+                          className="h-[44px] w-[44px] md:h-7 md:w-7 rounded-full flex items-center justify-center text-text-secondary hover:bg-bg-selected hover:text-accent shrink-0"
                         >
-                          <UserPlus className="h-3.5 w-3.5" />
+                          <UserPlus className="h-4 w-4 md:h-3.5 md:w-3.5" />
                         </button>
                       </div>
                     );
