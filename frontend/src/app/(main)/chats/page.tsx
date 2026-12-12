@@ -12,7 +12,9 @@ import { NavRail, type NavTab } from "@/components/layout/NavRail";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { SettingsView } from "@/components/settings/SettingsView";
 import { Button } from "@/components/ui/Button";
+import { ShortcutsModal } from "@/components/ui/ShortcutsModal";
 import { showToast } from "@/components/ui/Toast";
+import { useShortcuts } from "@/hooks/useShortcuts";
 import { useSocket } from "@/hooks/useSocket";
 import { useWebRTC } from "@/hooks/useWebRTC";
 import { chatApi, contactsApi } from "@/lib/api";
@@ -73,10 +75,53 @@ export default function ChatsPage() {
   const [contactsModalOpen, setContactsModalOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [showGroupInfo, setShowGroupInfo] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [replyingTo, setReplyingTo] = useState<MessageData | null>(null);
 
   const socketStatus = useSocket(token, user && !isNewUser ? user.id : null);
   const webrtc = useWebRTC(user && !isNewUser ? user.id : null);
+
+  const cycleConversation = useCallback(
+    (delta: -1 | 1) => {
+      if (conversations.length === 0) return;
+      setActiveTab("chats");
+      const idx = conversations.findIndex((c) => c.id === selectedId);
+      const nextIdx =
+        idx === -1
+          ? delta > 0
+            ? 0
+            : conversations.length - 1
+          : (idx + delta + conversations.length) % conversations.length;
+      selectConversation(conversations[nextIdx].id);
+    },
+    [conversations, selectedId, selectConversation]
+  );
+
+  useShortcuts({
+    enabled: Boolean(user && !isNewUser),
+    onFocusSearch: () => {
+      setActiveTab("chats");
+      requestAnimationFrame(() => {
+        document.getElementById("sidebar-search-input")?.focus();
+      });
+    },
+    onPrevConversation: () => cycleConversation(-1),
+    onNextConversation: () => cycleConversation(1),
+    onEscape: () => {
+      if (shortcutsOpen) {
+        setShortcutsOpen(false);
+      } else if (contactsModalOpen) {
+        setContactsModalOpen(false);
+      } else if (newGroupOpen) {
+        setNewGroupOpen(false);
+      } else if (replyingTo) {
+        setReplyingTo(null);
+      } else if (showGroupInfo) {
+        setShowGroupInfo(false);
+      }
+    },
+    onToggleHelp: () => setShortcutsOpen((v) => !v),
+  });
   const {
     sidebarWidth,
     isResizing,
@@ -237,6 +282,8 @@ export default function ChatsPage() {
         }}
       />
 
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
       <CallOverlay
         call={webrtc.call}
         localStream={webrtc.localStream}
@@ -290,6 +337,7 @@ export default function ChatsPage() {
                 onNewGroup={() => setNewGroupOpen(true)}
                 onOpenContacts={() => setContactsModalOpen(true)}
                 onOpenSettings={() => setActiveTab("settings")}
+                onOpenShortcuts={() => setShortcutsOpen(true)}
               />
               <div
                 role="separator"

@@ -28,6 +28,7 @@ interface SidebarProps {
   onNewGroup: () => void;
   onOpenContacts: () => void;
   onOpenSettings: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 export function Sidebar({
@@ -48,6 +49,7 @@ export function Sidebar({
   onNewGroup,
   onOpenContacts,
   onOpenSettings,
+  onOpenShortcuts,
 }: SidebarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -131,6 +133,18 @@ export function Sidebar({
               >
                 Settings
               </button>
+              {onOpenShortcuts && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenShortcuts();
+                  }}
+                  className="w-full px-3 py-2 text-left text-xs text-text-primary hover:bg-bg-hover"
+                >
+                  Keyboard shortcuts
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
