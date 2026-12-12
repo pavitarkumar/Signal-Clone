@@ -12,12 +12,15 @@ from app.schemas.conversation import (
     CreateGroupIn,
     DirectConversationIn,
     GroupMemberOut,
+    UpdateDisappearingIn,
 )
 from app.services.auth_service import AuthServiceError
 from app.services.conversation_service import (
     get_or_create_direct_conversation,
+    hydrate_conversations,
     list_user_conversations,
 )
+from app.services.disappearing_service import update_disappearing_timer
 from app.services.group_service import (
     add_group_members,
     create_group_conversation,
@@ -134,3 +137,44 @@ async def remove_member(
     notify_ids = list(dict.fromkeys([*remaining_ids, user_id]))
     await _broadcast_group_state(db, conv, notify_ids, [sys_msg])
     return hydrate_for_user(db, conv, current_user.id)
+
+
+@router.patch("/{conversation_id}/disappearing", response_model=ConversationListItem)
+async def set_disappearing_timer(
+    conversation_id: int,
+    payload: UpdateDisappearingIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ConversationListItem:
+    """Update disappearing messages timer (admin-only in groups) and notify active members."""
+    try:
+        conv, member_ids, sys_msg = update_disappearing_timer(
+            db, conversation_id=conversation_id, actor=current_user, seconds=payload.seconds
+        )
+    except AuthServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    await manager.send_to_users(
+        member_ids, build_event("message.new", sys_msg.model_dump(mode="json"))
+    )
+    await manager.send_to_users(
+        member_ids,
+        build_event(
+            "conversation.updated",
+            {
+                "conversation_id": conv.id,
+                "updated_at": conv.updated_at.isoformat(),
+                "disappearing_seconds": conv.disappearing_seconds,
+                "last_message": {
+                    "id": sys_msg.id,
+                    "sender_id": sys_msg.sender_id,
+                    "sender_name": sys_msg.sender_name,
+                    "type": sys_msg.type,
+                    "body": sys_msg.body,
+                    "created_at": sys_msg.created_at.isoformat(),
+                    "status": sys_msg.status,
+                },
+            },
+        ),
+    )
+    return hydrate_conversations(db, [conv], current_user.id)[0]

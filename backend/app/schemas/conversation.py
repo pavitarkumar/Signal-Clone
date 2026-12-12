@@ -23,6 +23,12 @@ class AddMembersIn(BaseModel):
     user_ids: list[int] = Field(..., min_length=1)
 
 
+class UpdateDisappearingIn(BaseModel):
+    """Request body to set or disable disappearing messages timer."""
+
+    seconds: int | None = None
+
+
 class GroupMemberOut(BaseModel):
     """Member entry returned for a group conversation."""
 
@@ -60,5 +66,6 @@ class ConversationListItem(BaseModel):
     is_member: bool = True
     my_role: Literal["admin", "member"] | None = None
     member_count: int = 2
+    disappearing_seconds: int | None = None
     updated_at: UtcDatetime
     last_message: LastMessagePreview | None = None

@@ -22,6 +22,7 @@ export interface ConversationItemData {
   is_member: boolean;
   my_role: "admin" | "member" | null;
   member_count: number;
+  disappearing_seconds?: number | null;
   updated_at: string;
   last_message: LastMessagePreview | null;
 }
@@ -169,6 +170,7 @@ export type WsServerEvent =
       data: {
         conversation_id: number;
         updated_at?: string;
+        disappearing_seconds?: number | null;
         last_message?: LastMessagePreview;
         unread_cleared_by?: number;
       };

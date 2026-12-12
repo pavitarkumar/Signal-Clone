@@ -201,6 +201,12 @@ export const chatApi = {
       { method: "DELETE" }
     );
   },
+  setDisappearingTimer(conversationId: number, seconds: number | null) {
+    return apiFetch<ConversationItemData>(`/conversations/${conversationId}/disappearing`, {
+      method: "PATCH",
+      body: JSON.stringify({ seconds }),
+    });
+  },
 };
 
 export const usersApi = {

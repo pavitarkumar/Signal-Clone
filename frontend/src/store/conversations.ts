@@ -49,6 +49,7 @@ interface ConversationsState {
   applyConversationUpdated: (data: {
     conversation_id: number;
     updated_at?: string;
+    disappearing_seconds?: number | null;
     last_message?: LastMessagePreview;
     unread_cleared_by?: number;
   }, currentUserId: number) => void;
@@ -185,6 +186,10 @@ export const useConversationsStore = create<ConversationsState>((set, get) => ({
         return {
           ...c,
           updated_at: data.updated_at ?? c.updated_at,
+          disappearing_seconds:
+            "disappearing_seconds" in data
+              ? data.disappearing_seconds
+              : c.disappearing_seconds,
           unread_count:
             data.unread_cleared_by === currentUserId ? 0 : c.unread_count,
           last_message: data.last_message ?? c.last_message,

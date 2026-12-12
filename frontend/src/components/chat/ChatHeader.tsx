@@ -1,16 +1,40 @@
 "use client";
 
-import { ArrowLeft, MoreHorizontal, Phone, Search, Users, Video } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Check,
+  MoreHorizontal,
+  Phone,
+  Search,
+  Timer,
+  Users,
+  Video,
+} from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
-import { showToast } from "@/components/ui/Toast";
 import { formatLastSeen } from "@/lib/format";
 import type { ConversationItemData, TypingUserInfo } from "@/types/chat";
+
+const TIMER_PRESETS: Array<{ seconds: number | null; label: string; shortLabel: string }> = [
+  { seconds: null, label: "Off", shortLabel: "Off" },
+  { seconds: 30, label: "30 seconds", shortLabel: "30s" },
+  { seconds: 300, label: "5 minutes", shortLabel: "5m" },
+  { seconds: 3600, label: "1 hour", shortLabel: "1h" },
+  { seconds: 86400, label: "24 hours", shortLabel: "24h" },
+  { seconds: 604800, label: "7 days", shortLabel: "7d" },
+];
+
+function formatTimerShort(seconds: number | null | undefined): string | null {
+  if (!seconds) return null;
+  return TIMER_PRESETS.find((t) => t.seconds === seconds)?.shortLabel ?? `${seconds}s`;
+}
 
 interface ChatHeaderProps {
   conversation: ConversationItemData;
   typingUsers: TypingUserInfo[];
   onBack: () => void;
   onToggleGroupInfo?: () => void;
+  onUpdateDisappearing?: (seconds: number | null) => void;
   onStartVoiceCall?: () => void;
   onStartVideoCall?: () => void;
   callDisabled?: boolean;
@@ -21,10 +45,34 @@ export function ChatHeader({
   typingUsers,
   onBack,
   onToggleGroupInfo,
+  onUpdateDisappearing,
   onStartVoiceCall,
   onStartVideoCall,
   callDisabled = false,
 }: ChatHeaderProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [conversation.id]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDocClick(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [menuOpen]);
+
+  const canChangeTimer =
+    Boolean(onUpdateDisappearing) &&
+    conversation.is_member &&
+    (conversation.type === "direct" || conversation.my_role === "admin");
+  const shortTimer = formatTimerShort(conversation.disappearing_seconds);
   let subtitle =
     conversation.type === "direct"
       ? formatLastSeen(conversation.last_seen_at, conversation.is_online)
@@ -67,9 +115,20 @@ export function ChatHeader({
           <Avatar name={conversation.title} src={conversation.avatar_url} size="md" />
 
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold text-text-primary truncate leading-tight">
-              {conversation.title}
-            </h2>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h2 className="text-[15px] font-semibold text-text-primary truncate leading-tight">
+                {conversation.title}
+              </h2>
+              {shortTimer && (
+                <span
+                  title={`Disappearing messages: ${shortTimer}`}
+                  className="inline-flex items-center gap-0.5 rounded-full bg-accent/12 text-accent px-1.5 py-0.5 text-[10px] font-semibold shrink-0"
+                >
+                  <Timer className="h-3 w-3" />
+                  <span>{shortTimer}</span>
+                </span>
+              )}
+            </div>
             <p className={`text-xs truncate leading-tight mt-0.5 ${subtitleClass}`}>{subtitle}</p>
           </div>
         </button>
@@ -122,21 +181,81 @@ export function ChatHeader({
         >
           <Search className="h-5 w-5" />
         </button>
-        <button
-          type="button"
-          aria-label="Conversation options"
-          title="Conversation options"
-          onClick={() => {
-            if (conversation.type === "group" && onToggleGroupInfo) {
-              onToggleGroupInfo();
-            } else {
-              showToast(`Chatting with ${conversation.title} (simulated encryption)`, "info");
-            }
-          }}
-          className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <MoreHorizontal className="h-5 w-5" />
-        </button>
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            aria-label="Conversation options"
+            aria-expanded={menuOpen}
+            title="Conversation options"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="h-[44px] w-[44px] md:h-9 md:w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <MoreHorizontal className="h-5 w-5" />
+          </button>
+
+          {menuOpen && (
+            <div
+              role="menu"
+              aria-label="Conversation options menu"
+              className="absolute right-0 top-full mt-1.5 w-60 rounded-2xl border border-divider bg-bg-window shadow-xl py-2 z-50"
+            >
+              {conversation.type === "group" && onToggleGroupInfo && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onToggleGroupInfo();
+                  }}
+                  className="w-full min-h-[44px] md:min-h-[36px] px-3.5 text-left text-xs font-medium text-text-primary hover:bg-bg-hover flex items-center gap-2"
+                >
+                  <Users className="h-4 w-4 text-text-secondary" />
+                  <span>Group members &amp; info</span>
+                </button>
+              )}
+
+              <div className="px-3.5 pt-1.5 pb-1 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
+                  <Timer className="h-3.5 w-3.5 text-accent" />
+                  Disappearing messages
+                </span>
+              </div>
+
+              {!canChangeTimer && (
+                <p className="px-3.5 pb-1.5 text-[11px] text-text-secondary">
+                  {conversation.is_member
+                    ? "Only group admins can change timer."
+                    : "You are no longer a member."}
+                </p>
+              )}
+
+              {TIMER_PRESETS.map((preset) => {
+                const active = (conversation.disappearing_seconds ?? null) === preset.seconds;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    disabled={!canChangeTimer}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onUpdateDisappearing?.(preset.seconds);
+                    }}
+                    className={`w-full min-h-[44px] md:min-h-[34px] px-3.5 text-left text-xs flex items-center justify-between transition-colors ${
+                      canChangeTimer
+                        ? "hover:bg-bg-hover text-text-primary"
+                        : "opacity-55 cursor-not-allowed text-text-secondary"
+                    }`}
+                  >
+                    <span>{preset.label}</span>
+                    {active && <Check className="h-3.5 w-3.5 text-accent" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

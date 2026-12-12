@@ -22,6 +22,7 @@ interface MessageListProps {
   onRetrySend: (clientId: string) => void;
   onReply?: (message: MessageData) => void;
   onToggleReaction?: (message: MessageData, emoji: string) => void;
+  onPruneExpired?: () => void;
 }
 
 export function MessageList({
@@ -39,6 +40,7 @@ export function MessageList({
   onRetrySend,
   onReply,
   onToggleReaction,
+  onPruneExpired,
 }: MessageListProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastConvRef = useRef<number | null>(null);
@@ -51,6 +53,23 @@ export function MessageList({
   useEffect(() => {
     setActiveMessageId(null);
   }, [conversationId]);
+
+  useEffect(() => {
+    if (!onPruneExpired) return;
+    let soonestMs = Number.POSITIVE_INFINITY;
+    const now = Date.now();
+    for (const msg of items) {
+      if (!msg.expires_at) continue;
+      const ms = new Date(msg.expires_at).getTime() - now;
+      if (ms < soonestMs) soonestMs = ms;
+    }
+    if (!Number.isFinite(soonestMs)) return;
+    const delay = Math.max(150, Math.min(soonestMs + 100, 60000));
+    const timer = window.setTimeout(() => {
+      onPruneExpired();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [items, onPruneExpired]);
 
   function handleJumpToMessage(messageId: number) {
     const container = containerRef.current;

@@ -64,6 +64,7 @@ export default function ChatsPage() {
     sendMessageOptimistic,
     retrySendMessage,
     toggleReaction,
+    pruneExpiredMessages,
     reset: resetMessages,
   } = useMessagesStore();
 
@@ -366,6 +367,28 @@ export default function ChatsPage() {
                       "error"
                     );
                   });
+                }}
+                onUpdateDisappearing={(seconds) => {
+                  if (!selectedConversation) return;
+                  void chatApi
+                    .setDisappearingTimer(selectedConversation.id, seconds)
+                    .then((updated) => {
+                      upsertConversation(updated);
+                      void loadInitial(selectedConversation.id, true);
+                    })
+                    .catch((err) => {
+                      showToast(
+                        err instanceof Error
+                          ? err.message
+                          : "Could not update disappearing messages",
+                        "error"
+                      );
+                    });
+                }}
+                onPruneExpired={() => {
+                  if (!selectedConversation) return;
+                  pruneExpiredMessages(selectedConversation.id);
+                  void fetchConversations();
                 }}
                 onTypingStart={handleTypingStart}
                 onTypingStop={handleTypingStop}

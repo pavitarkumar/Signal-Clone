@@ -1,3 +1,4 @@
+from datetime import timedelta
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,6 +14,15 @@ from app.models import (
 from app.realtime.manager import manager
 from app.schemas.conversation import ConversationListItem, LastMessagePreview
 from app.services.auth_service import AuthServiceError
+
+ALLOWED_DISAPPEARING_SECONDS = {None, 30, 300, 3600, 86400, 604800}
+_DISAPPEARING_LABELS = {
+    30: "30 seconds",
+    300: "5 minutes",
+    3600: "1 hour",
+    86400: "24 hours",
+    604800: "7 days",
+}
 
 
 def compute_receipt_status(receipts: list[MessageReceipt]) -> str:
@@ -145,7 +155,8 @@ def hydrate_conversations(
         members_by_conv[member.conversation_id].append(user)
         users_by_id[user.id] = user
 
-    # Latest visible message per conversation respecting joined_at and left_at
+    now_check = utcnow()
+    # Latest visible message per conversation respecting joined_at, left_at, and expiration
     latest_subq = (
         select(
             Message.conversation_id.label("conv_id"),
@@ -162,6 +173,10 @@ def hydrate_conversations(
             or_(
                 ConversationMember.left_at.is_(None),
                 Message.created_at <= ConversationMember.left_at,
+            ),
+            or_(
+                Message.expires_at.is_(None),
+                Message.expires_at > now_check,
             ),
         )
         .group_by(Message.conversation_id)
@@ -205,6 +220,10 @@ def hydrate_conversations(
             Message.sender_id != current_user_id,
             Message.created_at >= ConversationMember.joined_at,
             MessageReceipt.read_at.is_(None),
+            or_(
+                Message.expires_at.is_(None),
+                Message.expires_at > now_check,
+            ),
         )
         .group_by(Message.conversation_id)
     ).all()
@@ -270,6 +289,7 @@ def hydrate_conversations(
                 is_member=is_member,
                 my_role=my_role,  # type: ignore[arg-type]
                 member_count=len(members),
+                disappearing_seconds=conv.disappearing_seconds,
                 updated_at=effective_updated_at,
                 last_message=last_preview,
             )

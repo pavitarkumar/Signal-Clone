@@ -12,16 +12,22 @@ from app.core.config import settings
 from app.db.base import Base
 from app.db.seed import seed_database
 from app.db.session import SessionLocal, engine, get_db
+from app.services.disappearing_service import purge_expired_messages
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Initialize database schema and seed demo data on empty database."""
     settings.upload_path.mkdir(parents=True, exist_ok=True)
+    settings.attachment_path.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(bind=engine)
     if settings.seed_on_startup:
         with SessionLocal() as db:
             seed_database(db)
+            purge_expired_messages(db)
+    else:
+        with SessionLocal() as db:
+            purge_expired_messages(db)
     yield
 
 

@@ -103,6 +103,7 @@ interface MessagesState {
     userId: number,
     emoji: string
   ) => Promise<void>;
+  pruneExpiredMessages: (convId: number) => void;
   reset: () => void;
 }
 
@@ -461,6 +462,31 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
       throw err;
     }
   },
+
+  pruneExpiredMessages: (convId) =>
+    set((state) => {
+      const bucket = state.byConv[convId];
+      if (!bucket) return state;
+      const now = Date.now();
+      const expiredIds = new Set<number>();
+      for (const m of bucket.items) {
+        if (m.expires_at && new Date(m.expires_at).getTime() <= now) {
+          expiredIds.add(m.id);
+        }
+      }
+      if (expiredIds.size === 0) return state;
+      const nextItems = bucket.items
+        .filter((m) => !expiredIds.has(m.id))
+        .map((m) =>
+          m.reply_to && expiredIds.has(m.reply_to.id) ? { ...m, reply_to: null } : m
+        );
+      return {
+        byConv: {
+          ...state.byConv,
+          [convId]: { ...bucket, items: nextItems },
+        },
+      };
+    }),
 
   reset: () => set({ byConv: {} }),
 

@@ -32,6 +32,8 @@ interface ChatPaneProps {
   onReplyMessage?: (message: MessageData) => void;
   onCancelReply?: () => void;
   onToggleReaction?: (message: MessageData, emoji: string) => void;
+  onUpdateDisappearing?: (seconds: number | null) => void;
+  onPruneExpired?: () => void;
   onTypingStart: () => void;
   onTypingStop: () => void;
   onStartVoiceCall?: () => void;
@@ -57,6 +59,8 @@ export function ChatPane({
   onReplyMessage,
   onCancelReply,
   onToggleReaction,
+  onUpdateDisappearing,
+  onPruneExpired,
   onTypingStart,
   onTypingStop,
   onStartVoiceCall,
@@ -97,6 +101,7 @@ export function ChatPane({
           typingUsers={typingUsers}
           onBack={onBack}
           onToggleGroupInfo={isGroup ? onToggleGroupInfo : undefined}
+          onUpdateDisappearing={onUpdateDisappearing}
           onStartVoiceCall={!isGroup ? onStartVoiceCall : undefined}
           onStartVideoCall={!isGroup ? onStartVideoCall : undefined}
           callDisabled={callDisabled}
@@ -117,6 +122,7 @@ export function ChatPane({
           onRetrySend={onRetrySend}
           onReply={isGroup && !conversation.is_member ? undefined : onReplyMessage}
           onToggleReaction={isGroup && !conversation.is_member ? undefined : onToggleReaction}
+          onPruneExpired={onPruneExpired}
         />
 
         {isGroup && !conversation.is_member ? (

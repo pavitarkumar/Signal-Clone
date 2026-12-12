@@ -1,6 +1,6 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -156,9 +156,14 @@ def list_messages_page(
     _conv, my_member = ensure_member_history_access(db, conversation_id, current_user_id)
 
     page_size = max(1, min(limit, 100))
+    now_check = utcnow()
     stmt = select(Message).where(
         Message.conversation_id == conversation_id,
         Message.created_at >= my_member.joined_at,
+        or_(
+            Message.expires_at.is_(None),
+            Message.expires_at > now_check,
+        ),
     )
     if my_member.left_at is not None:
         stmt = stmt.where(Message.created_at <= my_member.left_at)
@@ -244,6 +249,11 @@ def create_message(
         if validated_att is not None or payload.type == "text"
         else payload.body
     )
+    expires_at = (
+        now + timedelta(seconds=conv.disappearing_seconds)
+        if conv.disappearing_seconds and resolved_type != "system"
+        else None
+    )
     msg = Message(
         conversation_id=conversation_id,
         sender_id=sender_id,
@@ -252,6 +262,7 @@ def create_message(
         body=resolved_body,
         reply_to_id=payload.reply_to_id,
         created_at=now,
+        expires_at=expires_at,
     )
     try:
         db.add(msg)
@@ -319,6 +330,7 @@ def mark_messages_delivered(
         return []
     ensure_active_member(db, conversation_id, user_id)
 
+    now = utcnow()
     rows = db.execute(
         select(MessageReceipt, Message.conversation_id)
         .join(Message, Message.id == MessageReceipt.message_id)
@@ -328,10 +340,10 @@ def mark_messages_delivered(
             MessageReceipt.delivered_at.is_(None),
             Message.conversation_id == conversation_id,
             Message.sender_id != user_id,
+            or_(Message.expires_at.is_(None), Message.expires_at > now),
         )
     ).all()
 
-    now = utcnow()
     touched: list[tuple[int, int]] = []
     for receipt, conv_id in rows:
         receipt.delivered_at = now
@@ -352,6 +364,7 @@ def mark_messages_read(
     """Mark receipts read (and delivered if missing) forward-only for recipient user_id."""
     ensure_active_member(db, conversation_id, user_id)
 
+    now = utcnow()
     stmt = (
         select(MessageReceipt, Message.conversation_id)
         .join(Message, Message.id == MessageReceipt.message_id)
@@ -360,6 +373,7 @@ def mark_messages_read(
             MessageReceipt.read_at.is_(None),
             Message.conversation_id == conversation_id,
             Message.sender_id != user_id,
+            or_(Message.expires_at.is_(None), Message.expires_at > now),
         )
     )
     if message_ids:
@@ -370,7 +384,6 @@ def mark_messages_read(
         return []
 
     rows = db.execute(stmt).all()
-    now = utcnow()
     touched: list[tuple[int, int]] = []
     for receipt, conv_id in rows:
         if receipt.delivered_at is None:
@@ -387,6 +400,7 @@ def mark_pending_delivered_on_connect(
     db: Session, user_id: int
 ) -> list[tuple[int, int, str, list[int]]]:
     """Mark all pending undelivered messages as delivered when user connects via WS."""
+    now = utcnow()
     rows = db.execute(
         select(MessageReceipt, Message.conversation_id)
         .join(Message, Message.id == MessageReceipt.message_id)
@@ -400,10 +414,10 @@ def mark_pending_delivered_on_connect(
             MessageReceipt.user_id == user_id,
             MessageReceipt.delivered_at.is_(None),
             Message.sender_id != user_id,
+            or_(Message.expires_at.is_(None), Message.expires_at > now),
         )
     ).all()
 
-    now = utcnow()
     touched: list[tuple[int, int]] = []
     for receipt, conv_id in rows:
         receipt.delivered_at = now

@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -278,5 +279,113 @@ def test_attachment_validation_limits_and_members_only_download(tmp_path):
         assert dl.status_code == 200
         assert dl.content == b"%PDF-1.4\n%ok\n"
         assert dl.headers.get("x-content-type-options") == "nosniff"
+
+
+def test_disappearing_messages_server_enforced(tmp_path):
+    from app.models import Message
+
+    with _setup(tmp_path) as (client, TestSession):
+        maya_h = _auth_headers(client, "maya")
+        kai_h = _auth_headers(client, "kai")
+
+        with TestSession() as db:
+            kai_id = db.scalar(select(User.id).where(User.username == "kai"))
+
+        # Group permission check: non-admin rejected, admin allowed
+        grp = client.post(
+            "/conversations/group",
+            headers=maya_h,
+            json={"name": "Ephemeral Group", "member_ids": [kai_id]},
+        ).json()
+        assert (
+            client.patch(
+                f"/conversations/{grp['id']}/disappearing",
+                headers=kai_h,
+                json={"seconds": 30},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.patch(
+                f"/conversations/{grp['id']}/disappearing",
+                headers=maya_h,
+                json={"seconds": 42},
+            ).status_code
+            == 422
+        )
+
+        # Enable 30s disappearing messages on direct chat
+        direct_conv = client.post(
+            "/conversations/direct", headers=maya_h, json={"user_id": kai_id}
+        ).json()
+        timer_res = client.patch(
+            f"/conversations/{direct_conv['id']}/disappearing",
+            headers=maya_h,
+            json={"seconds": 30},
+        )
+        assert timer_res.status_code == 200
+        assert timer_res.json()["disappearing_seconds"] == 30
+
+        # Upload and send disappearing attachment + text message
+        up = client.post(
+            "/uploads?kind=attachment",
+            headers=maya_h,
+            files={"file": ("secret.png", b"\x89PNG\r\n\x1a\nfake", "image/png")},
+        ).json()
+        exp_msg = client.post(
+            f"/conversations/{direct_conv['id']}/messages",
+            headers=maya_h,
+            json={
+                "client_id": "disappear-1",
+                "type": "image",
+                "body": "Self destruct soon",
+                "attachment": {"upload_key": up["upload_key"], "file_name": "secret.png"},
+            },
+        )
+        assert exp_msg.status_code == 200
+        exp_data = exp_msg.json()
+        assert exp_data["expires_at"] is not None
+        att_url = exp_data["attachments"][0]["url"]
+
+        # Send reply referencing disappearing message while alive
+        reply_res = client.post(
+            f"/conversations/{direct_conv['id']}/messages",
+            headers=kai_h,
+            json={
+                "client_id": "disappear-reply-1",
+                "type": "text",
+                "body": "Saw it before expiry",
+                "reply_to_id": exp_data["id"],
+            },
+        )
+        assert reply_res.status_code == 200
+        assert reply_res.json()["reply_to"] is not None
+
+        # Simulate server-side time passing beyond expires_at
+        with TestSession() as db:
+            db_msg = db.get(Message, exp_data["id"])
+            db_msg.expires_at = datetime.now(timezone.utc) - timedelta(seconds=5)
+            db.commit()
+
+        # Server omits expired message from history, sidebar preview, unread, reply_to, reactions, attachment download
+        history = client.get(f"/conversations/{direct_conv['id']}/messages", headers=kai_h).json()
+        assert all(m["id"] != exp_data["id"] for m in history["items"])
+        reply_item = next(m for m in history["items"] if m["id"] == reply_res.json()["id"])
+        assert reply_item["reply_to"] is None
+
+        convs_kai = client.get("/conversations", headers=kai_h).json()
+        direct_row = next(c for c in convs_kai if c["id"] == direct_conv["id"])
+        assert direct_row["last_message"]["id"] != exp_data["id"]
+
+        assert (
+            client.put(
+                f"/messages/{exp_data['id']}/reaction",
+                headers=kai_h,
+                json={"emoji": "❤️"},
+            ).status_code
+            == 404
+        )
+        assert client.get(att_url, headers=kai_h).status_code == 404
+
 
 

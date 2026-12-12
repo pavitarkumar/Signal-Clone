@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, Reply, RotateCcw, SmilePlus } from "lucide-react";
+import { AlertCircle, Reply, RotateCcw, SmilePlus, Timer } from "lucide-react";
 import { AttachmentView } from "@/components/chat/AttachmentView";
 import { Avatar } from "@/components/ui/Avatar";
 import { ReactionBar } from "@/components/chat/ReactionBar";
@@ -174,6 +174,9 @@ export function MessageBubble({
               }`}
             >
               <span>{formatMessageTime(message.created_at)}</span>
+              {message.expires_at && (
+                <Timer className="h-3 w-3 opacity-80" aria-label="Disappearing message" />
+              )}
               {isOwn && !message.sendFailed && (
                 <StatusTicks status={message.status} variant="bubble" />
               )}
