@@ -2,9 +2,15 @@
 
 import { create } from "zustand";
 import { ApiError, authApi, getStoredToken, setStoredToken } from "@/lib/api";
+import {
+  clearFirebaseOtpSession,
+  confirmFirebasePhoneOtp,
+  sendFirebasePhoneOtp,
+} from "@/lib/firebase";
 import type { ProfileUpdatePayload, User } from "@/types/auth";
 
 export const PENDING_ID_KEY = "signal_clone_pending_identifier";
+export const PENDING_PROVIDER_KEY = "signal_clone_pending_provider";
 
 interface AuthState {
   user: User | null;
@@ -14,11 +20,12 @@ interface AuthState {
   loading: boolean;
   error: string | null;
   pendingIdentifier: string;
+  pendingOtpProvider: "mock" | "firebase";
   isNewUser: boolean;
   clearError: () => void;
-  setPendingIdentifier: (id: string) => void;
+  setPendingOtpSession: (id: string, provider: "mock" | "firebase") => void;
   hydrate: () => Promise<void>;
-  requestOtp: (identifier: string) => Promise<string>;
+  requestOtp: (identifier: string, recaptchaContainerId?: string) => Promise<string>;
   verifyOtp: (identifier: string, code: string) => Promise<{ isNewUser: boolean }>;
   loginDemo: (identifier: string) => Promise<{ isNewUser: boolean }>;
   updateProfile: (payload: ProfileUpdatePayload) => Promise<User>;
@@ -34,16 +41,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   error: null,
   pendingIdentifier:
     typeof window !== "undefined" ? window.sessionStorage.getItem(PENDING_ID_KEY) ?? "" : "",
+  pendingOtpProvider:
+    typeof window !== "undefined" &&
+    window.sessionStorage.getItem(PENDING_PROVIDER_KEY) === "firebase"
+      ? "firebase"
+      : "mock",
   isNewUser: false,
 
   clearError: () => set({ error: null }),
 
-  setPendingIdentifier: (id: string) => {
+  setPendingOtpSession: (id: string, provider: "mock" | "firebase") => {
     if (typeof window !== "undefined") {
-      if (id) window.sessionStorage.setItem(PENDING_ID_KEY, id);
-      else window.sessionStorage.removeItem(PENDING_ID_KEY);
+      if (id) {
+        window.sessionStorage.setItem(PENDING_ID_KEY, id);
+        window.sessionStorage.setItem(PENDING_PROVIDER_KEY, provider);
+      } else {
+        window.sessionStorage.removeItem(PENDING_ID_KEY);
+        window.sessionStorage.removeItem(PENDING_PROVIDER_KEY);
+      }
     }
-    set({ pendingIdentifier: id });
+    set({ pendingIdentifier: id, pendingOtpProvider: provider });
   },
 
   hydrate: async () => {
@@ -67,11 +84,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  requestOtp: async (identifier: string) => {
+  requestOtp: async (identifier: string, recaptchaContainerId = "recaptcha-container") => {
     set({ loading: true, error: null });
     try {
       const res = await authApi.requestOtp(identifier);
-      get().setPendingIdentifier(res.identifier);
+      const provider = res.otp_provider === "firebase" ? "firebase" : "mock";
+      if (provider === "firebase") {
+        await sendFirebasePhoneOtp(res.identifier, recaptchaContainerId);
+      } else {
+        clearFirebaseOtpSession();
+      }
+      get().setPendingOtpSession(res.identifier, provider);
       set({ loading: false });
       return res.identifier;
     } catch (err) {
@@ -84,9 +107,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   verifyOtp: async (identifier: string, code: string) => {
     set({ loading: true, error: null });
     try {
-      const res = await authApi.verifyOtp(identifier, code);
+      const provider = get().pendingOtpProvider;
+      const res =
+        provider === "firebase"
+          ? await authApi.verifyFirebase(await confirmFirebasePhoneOtp(code))
+          : await authApi.verifyOtp(identifier, code);
+
       setStoredToken(res.access_token);
-      get().setPendingIdentifier("");
+      get().setPendingOtpSession("", "mock");
       set({
         user: res.user,
         token: res.access_token,
@@ -105,10 +133,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   loginDemo: async (identifier: string) => {
     set({ loading: true, error: null });
     try {
+      clearFirebaseOtpSession();
       const otpRes = await authApi.requestOtp(identifier);
       const sessionRes = await authApi.verifyOtp(otpRes.identifier, "123456");
       setStoredToken(sessionRes.access_token);
-      get().setPendingIdentifier("");
+      get().setPendingOtpSession("", "mock");
       set({
         user: sessionRes.user,
         token: sessionRes.access_token,
@@ -146,8 +175,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       // Clear local session regardless of network/expiry
     } finally {
+      clearFirebaseOtpSession();
       setStoredToken(null);
-      get().setPendingIdentifier("");
+      get().setPendingOtpSession("", "mock");
       set({ user: null, token: null, isNewUser: false, loading: false, hydrated: true });
     }
   },

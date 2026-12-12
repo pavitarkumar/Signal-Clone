@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Sparkles } from "lucide-react";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
+import { hasActiveFirebaseConfirmation } from "@/lib/firebase";
 import { useAuthStore } from "@/store/auth";
 
 const OTP_LENGTH = 6;
@@ -18,6 +19,7 @@ export default function VerifyPage() {
     hydrated,
     isNewUser,
     pendingIdentifier,
+    pendingOtpProvider,
     loading,
     error,
     hydrate,
@@ -30,6 +32,8 @@ export default function VerifyPage() {
   const [countdown, setCountdown] = useState(RESEND_SECONDS);
   const [resentNotice, setResentNotice] = useState<string | null>(null);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+
+  const isFirebasePhone = pendingOtpProvider === "firebase";
 
   useEffect(() => {
     void hydrate();
@@ -131,6 +135,7 @@ export default function VerifyPage() {
   }
 
   async function handleAutoFill() {
+    if (isFirebasePhone) return;
     const demoDigits = "123456".split("");
     setDigits(demoDigits);
     await submitCode("123456");
@@ -139,10 +144,17 @@ export default function VerifyPage() {
   async function handleResend() {
     if (countdown > 0 || !pendingIdentifier || loading) return;
     clearError();
+    setResentNotice(null);
     try {
-      await requestOtp(pendingIdentifier);
+      await requestOtp(pendingIdentifier, "recaptcha-container");
+      setDigits(Array(OTP_LENGTH).fill(""));
       setCountdown(RESEND_SECONDS);
-      setResentNotice("Demo mode: verification code is still 123456.");
+      setResentNotice(
+        isFirebasePhone
+          ? "A new SMS verification code has been sent."
+          : "Demo mode: verification code is still 123456."
+      );
+      inputRefs.current[0]?.focus();
     } catch {
       // handled in store
     }
@@ -157,6 +169,7 @@ export default function VerifyPage() {
   }
 
   const formattedTimer = `00:${String(countdown).padStart(2, "0")}`;
+  const lostSessionOnRefresh = isFirebasePhone && !hasActiveFirebaseConfirmation();
 
   return (
     <AuthCard>
@@ -165,12 +178,14 @@ export default function VerifyPage() {
           Verification code
         </h1>
         <p className="text-sm text-text-secondary">
-          Enter the code for{" "}
+          Enter the code we sent to{" "}
           <span className="font-medium text-text-primary">{pendingIdentifier}</span>
         </p>
-        <p className="text-xs text-text-secondary">
-          Demo mode: no SMS is sent. Use code <span className="font-semibold">123456</span>.
-        </p>
+        {!isFirebasePhone && (
+          <p className="text-xs text-text-secondary">
+            Demo mode: no SMS is sent. Use code <span className="font-semibold">123456</span>.
+          </p>
+        )}
         <div>
           <Link
             href="/login"
@@ -207,23 +222,32 @@ export default function VerifyPage() {
         ))}
       </div>
 
+      <div id="recaptcha-container" />
+
       <div className="mt-5 flex flex-col items-center gap-3 min-h-[40px]">
         {loading ? (
           <Loader2 className="h-6 w-6 animate-spin text-accent" />
         ) : (
-          <Button
-            type="button"
-            variant="secondary"
-            pill
-            onClick={handleAutoFill}
-            className="text-xs py-1.5 px-4"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-accent" />
-            <span>Auto-fill 123456</span>
-          </Button>
+          !isFirebasePhone && (
+            <Button
+              type="button"
+              variant="secondary"
+              pill
+              onClick={handleAutoFill}
+              className="text-xs py-1.5 px-4"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-accent" />
+              <span>Auto-fill 123456</span>
+            </Button>
+          )
         )}
 
         {error && <p className="text-xs text-[var(--color-danger-text)] text-center">{error}</p>}
+        {!error && lostSessionOnRefresh && (
+          <p className="text-xs text-amber-500 text-center">
+            Verification session cleared on refresh. Wait for the timer to resend or go back.
+          </p>
+        )}
         {resentNotice && !error && (
           <p className="text-xs text-emerald-500 text-center">{resentNotice}</p>
         )}

@@ -9,8 +9,8 @@ import { RelayLogo } from "@/components/ui/RelayLogo";
 import { useAuthStore } from "@/store/auth";
 
 const DEMO_ACCOUNTS = [
-  { label: "Try demo account: Pavitar", identifier: "+919306604268", sub: "@pavitar" },
-  { label: "Try demo account: Maya Johnson", identifier: "+14155550101", sub: "@maya" },
+  { label: "Try demo account: Pavitar", identifier: "pavitar", sub: "@pavitar" },
+  { label: "Try demo account: Maya Johnson", identifier: "maya", sub: "@maya" },
 ];
 
 export default function WelcomePage() {

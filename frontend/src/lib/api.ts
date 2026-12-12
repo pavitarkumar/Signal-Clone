@@ -98,6 +98,12 @@ export const authApi = {
       body: JSON.stringify({ identifier, code }),
     });
   },
+  verifyFirebase(idToken: string) {
+    return apiFetch<AuthSessionResponse>("/auth/firebase", {
+      method: "POST",
+      body: JSON.stringify({ id_token: idToken }),
+    });
+  },
   logout() {
     return apiFetch<{ ok: boolean }>("/auth/logout", { method: "POST" });
   },

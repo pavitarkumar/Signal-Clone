@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     upload_dir: str = "uploads"
     max_upload_mb: int = 10
     seed_on_startup: bool = True
+    otp_provider: str = "mock"
+    firebase_project_id: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

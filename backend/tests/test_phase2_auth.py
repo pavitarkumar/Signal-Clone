@@ -3,12 +3,19 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
+import pytest
+from app.core.config import settings
 from app.core.security import hash_token
 from app.db.base import Base
 from app.db.seed import seed_database
 from app.db.session import get_db
 from app.main import app
 from app.models.user import Session as UserSession
+
+
+@pytest.fixture(autouse=True)
+def _force_mock_otp_mode(monkeypatch):
+    monkeypatch.setattr(settings, "otp_provider", "mock")
 
 
 def _make_client(tmp_path):

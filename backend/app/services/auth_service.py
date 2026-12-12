@@ -3,12 +3,15 @@ from dataclasses import dataclass
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.firebase import verify_firebase_id_token
 from app.core.security import FIXED_MOCK_OTP, generate_session_token, hash_token, session_expiry
 from app.db.base import utcnow
 from app.models.user import Session as UserSession
 from app.models.user import User
 
 PHONE_RE = re.compile(r"^\+?\d{7,15}$")
+INDIAN_E164_RE = re.compile(r"^\+91\d{10}$")
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.]{3,32}$")
 
 
@@ -25,6 +28,24 @@ class AuthServiceError(Exception):
 class ParsedIdentifier:
     kind: str  # "phone" or "username"
     value: str
+
+
+def is_firebase_mode() -> bool:
+    return settings.otp_provider.strip().lower() == "firebase"
+
+
+def normalize_indian_phone(raw: str) -> str:
+    """Normalize an Indian mobile number to +91XXXXXXXXXX or raise 422."""
+    compact = re.sub(r"[\s\-()]", "", raw.strip())
+    if INDIAN_E164_RE.match(compact):
+        return compact
+    if re.fullmatch(r"91\d{10}", compact):
+        return f"+{compact}"
+    if re.fullmatch(r"0\d{10}", compact):
+        return f"+91{compact[1:]}"
+    if re.fullmatch(r"\d{10}", compact):
+        return f"+91{compact}"
+    raise AuthServiceError("Only Indian phone numbers (+91) are supported", 422)
 
 
 def parse_identifier(raw: str) -> ParsedIdentifier:
@@ -47,35 +68,60 @@ def parse_identifier(raw: str) -> ParsedIdentifier:
     )
 
 
+def _find_user_by_phone(db: Session, phone: str) -> User | None:
+    candidates = {phone}
+    if phone.startswith("+"):
+        stripped = phone.lstrip("+")
+        candidates.add(stripped)
+        if phone.startswith("+91") and len(phone) == 13:
+            local10 = phone[3:]
+            candidates.update({local10, f"0{local10}"})
+    else:
+        candidates.add(f"+{phone}")
+    return db.scalar(select(User).where(or_(*[User.phone == c for c in candidates])))
+
+
 def _find_user_by_identifier(db: Session, parsed: ParsedIdentifier) -> User | None:
     if parsed.kind == "phone":
-        candidates = [parsed.value]
-        if not parsed.value.startswith("+"):
-            candidates.append(f"+{parsed.value}")
-        else:
-            candidates.append(parsed.value.lstrip("+"))
-        return db.scalar(select(User).where(or_(*[User.phone == c for c in candidates])))
-
+        return _find_user_by_phone(db, parsed.value)
     return db.scalar(select(User).where(func.lower(User.username) == parsed.value))
 
 
+def _issue_session(db: Session, user: User, is_new_user: bool) -> tuple[str, UserSession, User, bool]:
+    raw_token = generate_session_token()
+    session_row = UserSession(
+        user_id=user.id,
+        token_hash=hash_token(raw_token),
+        expires_at=session_expiry(),
+    )
+    db.add(session_row)
+    db.commit()
+    db.refresh(user)
+    db.refresh(session_row)
+    return raw_token, session_row, user, is_new_user
+
+
 def request_otp(identifier: str) -> ParsedIdentifier:
-    """Validate identifier for mock OTP flow (no SMS or email sent)."""
-    return parse_identifier(identifier)
+    """Validate identifier; enforce Indian phone numbers in firebase mode."""
+    parsed = parse_identifier(identifier)
+    if parsed.kind == "phone" and is_firebase_mode():
+        return ParsedIdentifier(kind="phone", value=normalize_indian_phone(parsed.value))
+    return parsed
 
 
 def verify_otp_and_create_session(
     db: Session, identifier: str, code: str
 ) -> tuple[str, UserSession, User, bool]:
-    """Verify mock OTP 123456, upsert user if new, and issue hashed session token."""
+    """Verify mock OTP 123456 (rejected for phone logins when OTP_PROVIDER=firebase)."""
     parsed = parse_identifier(identifier)
+    if parsed.kind == "phone" and is_firebase_mode():
+        raise AuthServiceError("Phone login requires Firebase OTP verification", 401)
+
     if code.strip() != FIXED_MOCK_OTP:
         raise AuthServiceError("Invalid verification code. Demo code is 123456.", 401)
 
     user = _find_user_by_identifier(db, parsed)
-    is_new_user = False
     now = utcnow()
-
     if user is None:
         is_new_user = True
         phone_val = parsed.value if parsed.kind == "phone" else None
@@ -94,17 +140,41 @@ def verify_otp_and_create_session(
         user.last_seen_at = now
         is_new_user = not bool(user.display_name and user.display_name.strip())
 
-    raw_token = generate_session_token()
-    session_row = UserSession(
-        user_id=user.id,
-        token_hash=hash_token(raw_token),
-        expires_at=session_expiry(),
-    )
-    db.add(session_row)
-    db.commit()
-    db.refresh(user)
-    db.refresh(session_row)
-    return raw_token, session_row, user, is_new_user
+    return _issue_session(db, user, is_new_user)
+
+
+def verify_firebase_and_create_session(
+    db: Session, id_token: str
+) -> tuple[str, UserSession, User, bool]:
+    """Verify Firebase ID token, trust only token phone_number claim, and issue our session."""
+    if not is_firebase_mode():
+        raise AuthServiceError("Firebase OTP is not enabled on this server", 400)
+
+    try:
+        claims = verify_firebase_id_token(id_token, settings.firebase_project_id)
+    except Exception as exc:
+        raise AuthServiceError(f"Invalid or expired Firebase verification: {exc}", 401) from exc
+
+    verified_phone = normalize_indian_phone(str(claims["phone_number"]))
+    user = _find_user_by_phone(db, verified_phone)
+    now = utcnow()
+
+    if user is None:
+        is_new_user = True
+        user = User(
+            phone=verified_phone,
+            username=None,
+            display_name="",
+            last_seen_at=now,
+            created_at=now,
+        )
+        db.add(user)
+        db.flush()
+    else:
+        user.last_seen_at = now
+        is_new_user = not bool(user.display_name and user.display_name.strip())
+
+    return _issue_session(db, user, is_new_user)
 
 
 def revoke_session(db: Session, session_row: UserSession) -> None:
