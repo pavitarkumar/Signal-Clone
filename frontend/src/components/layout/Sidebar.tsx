@@ -74,7 +74,7 @@ export function Sidebar({
   return (
     <section
       aria-label="Conversations sidebar"
-      className="flex flex-col h-full w-full md:w-[320px] bg-bg-window md:bg-bg-sidebar md:border-r border-divider overflow-hidden relative"
+      className="flex flex-col h-full w-full bg-bg-window md:bg-bg-sidebar md:border-r border-divider overflow-hidden relative"
     >
       {/* Desktop Header */}
       <header className="hidden md:flex items-center justify-between px-4 pt-3.5 pb-2.5 shrink-0">

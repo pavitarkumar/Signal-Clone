@@ -63,7 +63,9 @@ export function isPhoneLikeInput(raw: string): boolean {
 export function normalizeIndianPhoneClient(raw: string): string | null {
   const compact = raw.trim().replace(/[\s\-()]/g, "");
   if (/^\+91\d{10}$/.test(compact)) return compact;
-  if (/^91\d{10}$/.test(compact)) return `+${compact}`;
+  if (/^\+910\d{10}$/.test(compact)) return `+91${compact.slice(4)}`;
+  if (/^00910?\d{10}$/.test(compact)) return `+91${compact.slice(-10)}`;
+  if (/^910?\d{10}$/.test(compact)) return `+91${compact.slice(-10)}`;
   if (/^0\d{10}$/.test(compact)) return `+91${compact.slice(1)}`;
   if (/^\d{10}$/.test(compact)) return `+91${compact}`;
   return null;

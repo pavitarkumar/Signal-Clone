@@ -17,6 +17,11 @@ import { useSocket } from "@/hooks/useSocket";
 import { useWebRTC } from "@/hooks/useWebRTC";
 import { chatApi, contactsApi } from "@/lib/api";
 import { signalSocket } from "@/lib/socket";
+import {
+  SIDEBAR_MAX_WIDTH,
+  SIDEBAR_MIN_WIDTH,
+  useResizableSidebar,
+} from "@/hooks/useResizableSidebar";
 import { useAuthStore } from "@/store/auth";
 import { useConversationsStore } from "@/store/conversations";
 import { useMessagesStore } from "@/store/messages";
@@ -69,6 +74,14 @@ export default function ChatsPage() {
 
   const socketStatus = useSocket(token, user && !isNewUser ? user.id : null);
   const webrtc = useWebRTC(user && !isNewUser ? user.id : null);
+  const {
+    sidebarWidth,
+    isResizing,
+    gridStyle,
+    handleDividerPointerDown,
+    handleDividerKeyDown,
+    resetSidebarWidth,
+  } = useResizableSidebar();
 
   const loadContacts = useCallback(async () => {
     try {
@@ -86,6 +99,7 @@ export default function ChatsPage() {
   useEffect(() => {
     if (!hydrated) return;
     if (!user) {
+      setContacts([]);
       if (token && sessionError) return;
       router.replace("/login");
       return;
@@ -231,7 +245,10 @@ export default function ChatsPage() {
         onToggleCamera={() => webrtc.toggleCamera()}
       />
 
-      <div className="h-full w-full md:grid md:grid-cols-[72px_320px_1fr]">
+      <div
+        style={gridStyle}
+        className="h-full w-full md:grid md:grid-cols-[72px_var(--sidebar-w)_1fr]"
+      >
         <NavRail
           user={user}
           activeTab={activeTab}
@@ -246,7 +263,11 @@ export default function ChatsPage() {
 
         {activeTab === "chats" ? (
           <>
-            <div className={`${isMobileChatOpen ? "hidden md:flex" : "flex"} h-full overflow-hidden`}>
+            <div
+              className={`${
+                isMobileChatOpen ? "hidden md:flex" : "flex"
+              } h-full min-w-0 relative overflow-visible`}
+            >
               <Sidebar
                 user={user}
                 conversations={conversations}
@@ -266,9 +287,35 @@ export default function ChatsPage() {
                 onOpenContacts={() => setContactsModalOpen(true)}
                 onOpenSettings={() => setActiveTab("settings")}
               />
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize chat list sidebar"
+                aria-valuemin={SIDEBAR_MIN_WIDTH}
+                aria-valuemax={SIDEBAR_MAX_WIDTH}
+                aria-valuenow={sidebarWidth}
+                tabIndex={0}
+                title="Drag to resize, double-click to reset"
+                onPointerDown={handleDividerPointerDown}
+                onDoubleClick={resetSidebarWidth}
+                onKeyDown={handleDividerKeyDown}
+                className="hidden md:flex items-center justify-center absolute top-0 -right-[4px] bottom-0 w-[8px] z-20 cursor-col-resize select-none touch-none group focus-visible:outline-none"
+              >
+                <div
+                  className={`w-[2px] h-full transition-colors ${
+                    isResizing
+                      ? "bg-accent"
+                      : "bg-transparent group-hover:bg-accent/70 group-focus-visible:bg-accent"
+                  }`}
+                />
+              </div>
             </div>
 
-            <div className={`${isMobileChatOpen ? "flex" : "hidden md:flex"} h-full overflow-hidden`}>
+            <div
+              className={`${
+                isMobileChatOpen ? "flex" : "hidden md:flex"
+              } h-full min-w-0 overflow-hidden`}
+            >
               <ChatPane
                 conversation={selectedConversation}
                 currentUserId={user.id}

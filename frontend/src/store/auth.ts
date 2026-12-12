@@ -7,7 +7,15 @@ import {
   confirmFirebasePhoneOtp,
   sendFirebasePhoneOtp,
 } from "@/lib/firebase";
+import { registerUnauthorizedHandler } from "@/lib/sessionEvents";
+import { useConversationsStore } from "@/store/conversations";
+import { useMessagesStore } from "@/store/messages";
 import type { ProfileUpdatePayload, User } from "@/types/auth";
+
+function resetChatCaches(): void {
+  useConversationsStore.getState().reset();
+  useMessagesStore.getState().reset();
+}
 
 export const PENDING_ID_KEY = "signal_clone_pending_identifier";
 export const PENDING_PROVIDER_KEY = "signal_clone_pending_provider";
@@ -75,6 +83,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   handleUnauthorized: (notice?: string) => {
     setStoredToken(null);
+    resetChatCaches();
     set({
       user: null,
       token: null,
@@ -178,6 +187,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           ? await authApi.verifyFirebase(await confirmFirebasePhoneOtp(code))
           : await authApi.verifyOtp(identifier, code);
 
+      resetChatCaches();
       setStoredToken(res.access_token);
       get().setPendingOtpSession("", "mock");
       set({
@@ -202,6 +212,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       clearFirebaseOtpSession();
       const otpRes = await authApi.requestOtp(identifier);
       const sessionRes = await authApi.verifyOtp(otpRes.identifier, "123456");
+      resetChatCaches();
       setStoredToken(sessionRes.access_token);
       get().setPendingOtpSession("", "mock");
       set({
@@ -244,6 +255,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } finally {
       clearFirebaseOtpSession();
       setStoredToken(null);
+      resetChatCaches();
       get().setPendingOtpSession("", "mock");
       set({
         user: null,
@@ -256,3 +268,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 }));
+
+registerUnauthorizedHandler((notice?: string) => {
+  useAuthStore.getState().handleUnauthorized(notice);
+});

@@ -39,13 +39,29 @@ def normalize_indian_phone(raw: str) -> str:
     compact = re.sub(r"[\s\-()]", "", raw.strip())
     if INDIAN_E164_RE.match(compact):
         return compact
-    if re.fullmatch(r"91\d{10}", compact):
-        return f"+{compact}"
+    if re.fullmatch(r"\+910\d{10}", compact):
+        return f"+91{compact[4:]}"
+    if re.fullmatch(r"00910?\d{10}", compact):
+        return f"+91{compact[-10:]}"
+    if re.fullmatch(r"910?\d{10}", compact):
+        return f"+91{compact[-10:]}"
     if re.fullmatch(r"0\d{10}", compact):
         return f"+91{compact[1:]}"
     if re.fullmatch(r"\d{10}", compact):
         return f"+91{compact}"
     raise AuthServiceError("Only Indian phone numbers (+91) are supported", 422)
+
+
+def normalize_phone_number(raw: str) -> str:
+    """Normalize phone formats (spaces, dashes, leading 0, +91/00 prefixes) canonically."""
+    compact = re.sub(r"[\s\-()]", "", raw.strip())
+    try:
+        return normalize_indian_phone(compact)
+    except AuthServiceError:
+        pass
+    if compact.startswith("00"):
+        compact = f"+{compact[2:]}"
+    return compact if compact.startswith("+") else f"+{compact}"
 
 
 def parse_identifier(raw: str) -> ParsedIdentifier:
@@ -56,7 +72,7 @@ def parse_identifier(raw: str) -> ParsedIdentifier:
 
     compact_phone = re.sub(r"[\s\-()]", "", trimmed)
     if PHONE_RE.match(compact_phone):
-        return ParsedIdentifier(kind="phone", value=compact_phone)
+        return ParsedIdentifier(kind="phone", value=normalize_phone_number(compact_phone))
 
     handle = trimmed[1:] if trimmed.startswith("@") else trimmed
     if USERNAME_RE.match(handle):
@@ -69,16 +85,25 @@ def parse_identifier(raw: str) -> ParsedIdentifier:
 
 
 def _find_user_by_phone(db: Session, phone: str) -> User | None:
-    candidates = {phone}
-    if phone.startswith("+"):
-        stripped = phone.lstrip("+")
-        candidates.add(stripped)
-        if phone.startswith("+91") and len(phone) == 13:
-            local10 = phone[3:]
-            candidates.update({local10, f"0{local10}"})
-    else:
-        candidates.add(f"+{phone}")
-    return db.scalar(select(User).where(or_(*[User.phone == c for c in candidates])))
+    canonical = normalize_phone_number(phone)
+    candidates = {phone, canonical, canonical.lstrip("+")}
+    if canonical.startswith("+91") and len(canonical) == 13:
+        local10 = canonical[3:]
+        candidates.update(
+            {
+                local10,
+                f"+{local10}",
+                f"0{local10}",
+                f"+0{local10}",
+                f"91{local10}",
+                f"910{local10}",
+                f"+910{local10}",
+                f"0091{local10}",
+            }
+        )
+    return db.scalar(
+        select(User).where(or_(*[User.phone == c for c in candidates])).order_by(User.id.asc())
+    )
 
 
 def _find_user_by_identifier(db: Session, parsed: ParsedIdentifier) -> User | None:

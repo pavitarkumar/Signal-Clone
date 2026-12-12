@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { ApiError, chatApi } from "@/lib/api";
-import { useAuthStore } from "@/store/auth";
+import { triggerUnauthorized } from "@/lib/sessionEvents";
 import type {
   ConversationItemData,
   LastMessagePreview,
@@ -87,9 +87,7 @@ export const useConversationsStore = create<ConversationsState>((set, get) => ({
       });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        useAuthStore
-          .getState()
-          .handleUnauthorized("Session expired or invalid. Please sign in again.");
+        triggerUnauthorized("Session expired or invalid. Please sign in again.");
       }
       const msg = err instanceof Error ? err.message : "Failed to load conversations";
       set({ loading: false, error: msg });

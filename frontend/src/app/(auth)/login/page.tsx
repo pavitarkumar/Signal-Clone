@@ -59,13 +59,20 @@ export default function LoginPage() {
   function resolveIdentifier(raw: string): string {
     const clean = raw.trim();
     if (!clean) return "";
-    if (clean.startsWith("+")) {
-      return clean.replace(/[\s\-()]/g, "");
-    }
     const compact = clean.replace(/[\s\-()]/g, "");
+    if (compact.startsWith("+")) {
+      if (/^\+910\d{10}$/.test(compact)) {
+        return `+91${compact.slice(4)}`;
+      }
+      return compact;
+    }
     if (/^\d{7,15}$/.test(compact)) {
-      if (countryCode === "+91" && compact.startsWith("91") && compact.length === 12) {
-        return `+${compact}`;
+      if (compact.startsWith("00") && compact.length >= 9) {
+        const intl = `+${compact.slice(2)}`;
+        return /^\+910\d{10}$/.test(intl) ? `+91${intl.slice(4)}` : intl;
+      }
+      if (countryCode === "+91" && /^910?\d{10}$/.test(compact)) {
+        return `+91${compact.slice(-10)}`;
       }
       const trimmedZero = compact.startsWith("0") ? compact.slice(1) : compact;
       return `${countryCode}${trimmedZero}`;
