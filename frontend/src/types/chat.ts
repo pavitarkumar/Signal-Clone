@@ -19,8 +19,22 @@ export interface ConversationItemData {
   is_online: boolean;
   last_seen_at: string | null;
   unread_count: number;
+  is_member: boolean;
+  my_role: "admin" | "member" | null;
+  member_count: number;
   updated_at: string;
   last_message: LastMessagePreview | null;
+}
+
+export interface GroupMemberData {
+  user_id: number;
+  display_name: string;
+  username: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  role: "admin" | "member";
+  is_online: boolean;
+  joined_at: string;
 }
 
 export interface ReactionSummary {
@@ -101,5 +115,11 @@ export type WsServerEvent =
         updated_at?: string;
         last_message?: LastMessagePreview;
         unread_cleared_by?: number;
+      };
+    }
+  | {
+      type: "group.updated";
+      data: {
+        conversation: ConversationItemData;
       };
     };

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, MoreHorizontal, Search, Video } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, Search, Users, Video } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { formatLastSeen } from "@/lib/format";
 import type { ConversationItemData, TypingUserInfo } from "@/types/chat";
@@ -9,13 +9,21 @@ interface ChatHeaderProps {
   conversation: ConversationItemData;
   typingUsers: TypingUserInfo[];
   onBack: () => void;
+  onToggleGroupInfo?: () => void;
 }
 
-export function ChatHeader({ conversation, typingUsers, onBack }: ChatHeaderProps) {
+export function ChatHeader({
+  conversation,
+  typingUsers,
+  onBack,
+  onToggleGroupInfo,
+}: ChatHeaderProps) {
   let subtitle =
     conversation.type === "direct"
       ? formatLastSeen(conversation.last_seen_at, conversation.is_online)
-      : "Group";
+      : conversation.is_member
+        ? `${conversation.member_count} members`
+        : "No longer a member";
   let subtitleClass =
     conversation.type === "direct" && conversation.is_online
       ? "text-emerald-600 font-medium"
@@ -41,17 +49,37 @@ export function ChatHeader({ conversation, typingUsers, onBack }: ChatHeaderProp
           <ArrowLeft className="h-5 w-5" />
         </button>
 
-        <Avatar name={conversation.title} src={conversation.avatar_url} size="md" />
+        <button
+          type="button"
+          onClick={conversation.type === "group" ? onToggleGroupInfo : undefined}
+          disabled={conversation.type !== "group"}
+          className={`flex items-center gap-2.5 min-w-0 text-left ${
+            conversation.type === "group" ? "hover:opacity-85 cursor-pointer" : "cursor-default"
+          }`}
+        >
+          <Avatar name={conversation.title} src={conversation.avatar_url} size="md" />
 
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-text-primary truncate leading-tight">
-            {conversation.title}
-          </h2>
-          <p className={`text-xs truncate leading-tight mt-0.5 ${subtitleClass}`}>{subtitle}</p>
-        </div>
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-semibold text-text-primary truncate leading-tight">
+              {conversation.title}
+            </h2>
+            <p className={`text-xs truncate leading-tight mt-0.5 ${subtitleClass}`}>{subtitle}</p>
+          </div>
+        </button>
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
+        {conversation.type === "group" && onToggleGroupInfo && (
+          <button
+            type="button"
+            aria-label="Group info"
+            title="Group info"
+            onClick={onToggleGroupInfo}
+            className="h-9 w-9 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <Users className="h-5 w-5" />
+          </button>
+        )}
         <button
           type="button"
           aria-label="Video call (Coming Soon)"

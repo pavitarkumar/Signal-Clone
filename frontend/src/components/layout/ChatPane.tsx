@@ -4,6 +4,7 @@ import { Lock, MessageSquare } from "lucide-react";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { Composer } from "@/components/chat/Composer";
 import { MessageList } from "@/components/chat/MessageList";
+import { GroupInfoPanel } from "@/components/group/GroupInfoPanel";
 import type { ConversationMessagesBucket } from "@/store/messages";
 import type { ConversationItemData, TypingUserInfo } from "@/types/chat";
 
@@ -12,6 +13,10 @@ interface ChatPaneProps {
   currentUserId: number;
   bucket: ConversationMessagesBucket | undefined;
   typingUsers: TypingUserInfo[];
+  showGroupInfo: boolean;
+  groupVersion: number;
+  onToggleGroupInfo: () => void;
+  onConversationUpdated: (conv: ConversationItemData) => void;
   onBack: () => void;
   onLoadOlder: () => void;
   onRetryMessages: () => void;
@@ -26,6 +31,10 @@ export function ChatPane({
   currentUserId,
   bucket,
   typingUsers,
+  showGroupInfo,
+  groupVersion,
+  onToggleGroupInfo,
+  onConversationUpdated,
   onBack,
   onLoadOlder,
   onRetryMessages,
@@ -47,7 +56,7 @@ export function ChatPane({
           Select a chat to start messaging
         </h2>
         <p className="text-xs text-text-secondary mt-1 max-w-xs">
-          Pick a conversation from the sidebar to read and send real-time messages.
+          Pick a conversation from the sidebar or start a new group.
         </p>
         <p className="inline-flex items-center gap-1.5 text-xs text-text-secondary mt-6">
           <Lock className="h-3.5 w-3.5 text-accent" />
@@ -57,38 +66,59 @@ export function ChatPane({
     );
   }
 
+  const isGroup = conversation.type === "group";
+
   return (
-    <section
-      aria-label={`Chat with ${conversation.title}`}
-      className="flex flex-col h-full w-full bg-bg-window overflow-hidden"
-    >
-      <ChatHeader
-        conversation={conversation}
-        typingUsers={typingUsers}
-        onBack={onBack}
-      />
+    <div className="flex h-full w-full overflow-hidden">
+      <section
+        aria-label={`Chat with ${conversation.title}`}
+        className="flex flex-col flex-1 h-full min-w-0 bg-bg-window overflow-hidden"
+      >
+        <ChatHeader
+          conversation={conversation}
+          typingUsers={typingUsers}
+          onBack={onBack}
+          onToggleGroupInfo={isGroup ? onToggleGroupInfo : undefined}
+        />
 
-      <MessageList
-        conversationId={conversation.id}
-        currentUserId={currentUserId}
-        isGroup={conversation.type === "group"}
-        items={bucket?.items ?? []}
-        typingUsers={typingUsers}
-        hasMore={bucket?.hasMore ?? false}
-        loadingInitial={bucket?.loadingInitial ?? false}
-        loadingMore={bucket?.loadingMore ?? false}
-        error={bucket?.error ?? null}
-        onLoadOlder={onLoadOlder}
-        onRetryLoad={onRetryMessages}
-        onRetrySend={onRetrySend}
-      />
+        <MessageList
+          conversationId={conversation.id}
+          currentUserId={currentUserId}
+          isGroup={isGroup}
+          items={bucket?.items ?? []}
+          typingUsers={typingUsers}
+          hasMore={bucket?.hasMore ?? false}
+          loadingInitial={bucket?.loadingInitial ?? false}
+          loadingMore={bucket?.loadingMore ?? false}
+          error={bucket?.error ?? null}
+          onLoadOlder={onLoadOlder}
+          onRetryLoad={onRetryMessages}
+          onRetrySend={onRetrySend}
+        />
 
-      <Composer
-        conversationId={conversation.id}
-        onSend={onSendMessage}
-        onTypingStart={onTypingStart}
-        onTypingStop={onTypingStop}
-      />
-    </section>
+        {isGroup && !conversation.is_member ? (
+          <div className="border-t border-divider bg-bg-sidebar px-4 py-3.5 text-center text-xs font-medium text-text-secondary shrink-0">
+            You are no longer a member
+          </div>
+        ) : (
+          <Composer
+            conversationId={conversation.id}
+            onSend={onSendMessage}
+            onTypingStart={onTypingStart}
+            onTypingStop={onTypingStop}
+          />
+        )}
+      </section>
+
+      {isGroup && showGroupInfo && (
+        <GroupInfoPanel
+          conversation={conversation}
+          currentUserId={currentUserId}
+          groupVersion={groupVersion}
+          onClose={onToggleGroupInfo}
+          onConversationUpdated={onConversationUpdated}
+        />
+      )}
+    </div>
   );
 }

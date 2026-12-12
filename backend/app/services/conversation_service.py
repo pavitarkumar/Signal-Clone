@@ -1,5 +1,4 @@
-from datetime import datetime
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,14 +26,18 @@ def compute_receipt_status(receipts: list[MessageReceipt]) -> str:
     return "sent"
 
 
-def _user_label(user: User | None) -> str:
+def user_label(user: User | None) -> str:
     if not user:
         return "Unknown"
-    return user.display_name or (f"@{user.username}" if user.username else user.phone or f"User {user.id}")
+    return user.display_name or (
+        f"@{user.username}" if user.username else user.phone or f"User {user.id}"
+    )
 
 
-def ensure_active_member(db: Session, conversation_id: int, user_id: int) -> Conversation:
-    """Verify conversation exists and user is an active member, else raise 404/403."""
+def ensure_member_history_access(
+    db: Session, conversation_id: int, user_id: int
+) -> tuple[Conversation, ConversationMember]:
+    """Allow active OR former members to read their permitted message history."""
     conv = db.get(Conversation, conversation_id)
     if not conv:
         raise AuthServiceError("Conversation not found", 404)
@@ -42,12 +45,38 @@ def ensure_active_member(db: Session, conversation_id: int, user_id: int) -> Con
         select(ConversationMember).where(
             ConversationMember.conversation_id == conversation_id,
             ConversationMember.user_id == user_id,
-            ConversationMember.left_at.is_(None),
         )
     )
     if not member:
         raise AuthServiceError("You are not a member of this conversation", 403)
+    return conv, member
+
+
+def ensure_active_member(db: Session, conversation_id: int, user_id: int) -> Conversation:
+    """Verify conversation exists and user is currently an active member."""
+    conv, member = ensure_member_history_access(db, conversation_id, user_id)
+    if member.left_at is not None:
+        raise AuthServiceError("You are no longer a member of this conversation", 403)
     return conv
+
+
+def ensure_group_admin(
+    db: Session, conversation_id: int, user_id: int
+) -> tuple[Conversation, ConversationMember]:
+    """Verify conversation is a group and user is an active admin."""
+    conv = ensure_active_member(db, conversation_id, user_id)
+    if conv.type != "group":
+        raise AuthServiceError("Only group conversations support member management", 400)
+    member = db.scalar(
+        select(ConversationMember).where(
+            ConversationMember.conversation_id == conversation_id,
+            ConversationMember.user_id == user_id,
+            ConversationMember.left_at.is_(None),
+        )
+    )
+    if not member or member.role != "admin":
+        raise AuthServiceError("Only group admins can manage members", 403)
+    return conv, member
 
 
 def get_active_member_ids(db: Session, conversation_id: int) -> list[int]:
@@ -63,32 +92,44 @@ def get_active_member_ids(db: Session, conversation_id: int) -> list[int]:
 
 
 def get_peer_user_ids_for_user(db: Session, user_id: int) -> list[int]:
-    """Return distinct active co-members sharing any conversation with user_id."""
+    """Return distinct active co-members sharing any active conversation with user_id."""
     my_convs = select(ConversationMember.conversation_id).where(
         ConversationMember.user_id == user_id,
         ConversationMember.left_at.is_(None),
     )
-    peers = db.scalars(
-        select(ConversationMember.user_id)
-        .distinct()
-        .where(
-            ConversationMember.conversation_id.in_(my_convs),
-            ConversationMember.left_at.is_(None),
-            ConversationMember.user_id != user_id,
-        )
-    ).all()
-    return list(peers)
+    return list(
+        db.scalars(
+            select(ConversationMember.user_id)
+            .distinct()
+            .where(
+                ConversationMember.conversation_id.in_(my_convs),
+                ConversationMember.left_at.is_(None),
+                ConversationMember.user_id != user_id,
+            )
+        ).all()
+    )
 
 
-def _hydrate_conversations(
-    db: Session, conversations: list[Conversation], current_user_id: int
+def hydrate_conversations(
+    db: Session,
+    conversations: list[Conversation],
+    current_user_id: int,
+    my_memberships: dict[int, ConversationMember] | None = None,
 ) -> list[ConversationListItem]:
     if not conversations:
         return []
 
     conv_ids = [c.id for c in conversations]
 
-    # 1. Batch-load active members and their User records
+    if my_memberships is None:
+        my_rows = db.scalars(
+            select(ConversationMember).where(
+                ConversationMember.conversation_id.in_(conv_ids),
+                ConversationMember.user_id == current_user_id,
+            )
+        ).all()
+        my_memberships = {m.conversation_id: m for m in my_rows}
+
     member_rows = db.execute(
         select(ConversationMember, User)
         .join(User, User.id == ConversationMember.user_id)
@@ -104,13 +145,25 @@ def _hydrate_conversations(
         members_by_conv[member.conversation_id].append(user)
         users_by_id[user.id] = user
 
-    # 2. Batch-load the latest message per conversation using MAX(id) subquery
+    # Latest visible message per conversation respecting joined_at and left_at
     latest_subq = (
         select(
             Message.conversation_id.label("conv_id"),
             func.max(Message.id).label("max_id"),
         )
-        .where(Message.conversation_id.in_(conv_ids))
+        .join(
+            ConversationMember,
+            (ConversationMember.conversation_id == Message.conversation_id)
+            & (ConversationMember.user_id == current_user_id),
+        )
+        .where(
+            Message.conversation_id.in_(conv_ids),
+            Message.created_at >= ConversationMember.joined_at,
+            or_(
+                ConversationMember.left_at.is_(None),
+                Message.created_at <= ConversationMember.left_at,
+            ),
+        )
         .group_by(Message.conversation_id)
         .subquery()
     )
@@ -119,17 +172,13 @@ def _hydrate_conversations(
     ).all()
     last_msg_by_conv = {m.conversation_id: m for m in last_msgs}
 
-    # Ensure senders of last messages are in users_by_id (even if a sender later left)
-    missing_sender_ids = {
-        m.sender_id for m in last_msgs if m.sender_id not in users_by_id
-    }
+    missing_sender_ids = {m.sender_id for m in last_msgs if m.sender_id not in users_by_id}
     if missing_sender_ids:
         for u in db.scalars(select(User).where(User.id.in_(missing_sender_ids))).all():
             users_by_id[u.id] = u
 
-    # 3. Batch-load receipts for outgoing last messages
     outgoing_last_ids = [
-        m.id for m in last_msgs if m.sender_id == current_user_id
+        m.id for m in last_msgs if m.sender_id == current_user_id and m.type != "system"
     ]
     receipts_by_msg: dict[int, list[MessageReceipt]] = {mid: [] for mid in outgoing_last_ids}
     if outgoing_last_ids:
@@ -138,9 +187,14 @@ def _hydrate_conversations(
         ).all():
             receipts_by_msg[r.message_id].append(r)
 
-    # 4. Batch-compute unread counts per conversation using ONLY current_user_id's receipts
     unread_rows = db.execute(
         select(Message.conversation_id, func.count(Message.id))
+        .join(
+            ConversationMember,
+            (ConversationMember.conversation_id == Message.conversation_id)
+            & (ConversationMember.user_id == current_user_id)
+            & (ConversationMember.left_at.is_(None)),
+        )
         .join(
             MessageReceipt,
             (MessageReceipt.message_id == Message.id)
@@ -149,6 +203,7 @@ def _hydrate_conversations(
         .where(
             Message.conversation_id.in_(conv_ids),
             Message.sender_id != current_user_id,
+            Message.created_at >= ConversationMember.joined_at,
             MessageReceipt.read_at.is_(None),
         )
         .group_by(Message.conversation_id)
@@ -158,10 +213,14 @@ def _hydrate_conversations(
     result: list[ConversationListItem] = []
     for conv in conversations:
         members = members_by_conv.get(conv.id, [])
+        my_mem = my_memberships.get(conv.id)
+        is_member = bool(my_mem and my_mem.left_at is None)
+        my_role = my_mem.role if (is_member and conv.type == "group" and my_mem) else None
+
         peer: User | None = None
         if conv.type == "direct":
             peer = next((u for u in members if u.id != current_user_id), None)
-            title = _user_label(peer)
+            title = user_label(peer)
             avatar_url = peer.avatar_url if peer else None
             peer_id = peer.id if peer else None
             online = manager.is_online(peer.id) if peer else False
@@ -179,18 +238,24 @@ def _hydrate_conversations(
             sender = users_by_id.get(last_msg.sender_id)
             msg_status = (
                 compute_receipt_status(receipts_by_msg.get(last_msg.id, []))
-                if last_msg.sender_id == current_user_id
+                if last_msg.sender_id == current_user_id and last_msg.type != "system"
                 else None
             )
             last_preview = LastMessagePreview(
                 id=last_msg.id,
                 sender_id=last_msg.sender_id,
-                sender_name=_user_label(sender),
+                sender_name=user_label(sender),
                 type=last_msg.type,
                 body=last_msg.body,
                 created_at=last_msg.created_at,
                 status=msg_status,  # type: ignore[arg-type]
             )
+
+        effective_updated_at = (
+            conv.updated_at
+            if is_member
+            else (last_msg.created_at if last_msg else (my_mem.left_at if my_mem and my_mem.left_at else conv.updated_at))
+        )
 
         result.append(
             ConversationListItem(
@@ -201,26 +266,28 @@ def _hydrate_conversations(
                 peer_user_id=peer_id,
                 is_online=online,
                 last_seen_at=last_seen,
-                unread_count=unread_by_conv.get(conv.id, 0),
-                updated_at=conv.updated_at,
+                unread_count=unread_by_conv.get(conv.id, 0) if is_member else 0,
+                is_member=is_member,
+                my_role=my_role,  # type: ignore[arg-type]
+                member_count=len(members),
+                updated_at=effective_updated_at,
                 last_message=last_preview,
             )
         )
+    result.sort(key=lambda item: (item.updated_at, item.id), reverse=True)
     return result
 
 
 def list_user_conversations(db: Session, current_user_id: int) -> list[ConversationListItem]:
-    """Return active conversations for the current user, ordered by newest activity first."""
-    conversations = db.scalars(
-        select(Conversation)
+    """Return active and past conversations for the current user, newest visible activity first."""
+    rows = db.execute(
+        select(Conversation, ConversationMember)
         .join(ConversationMember, ConversationMember.conversation_id == Conversation.id)
-        .where(
-            ConversationMember.user_id == current_user_id,
-            ConversationMember.left_at.is_(None),
-        )
-        .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
+        .where(ConversationMember.user_id == current_user_id)
     ).all()
-    return _hydrate_conversations(db, list(conversations), current_user_id)
+    convs = [c for c, _ in rows]
+    my_map = {c.id: m for c, m in rows}
+    return hydrate_conversations(db, convs, current_user_id, my_map)
 
 
 def get_or_create_direct_conversation(
@@ -239,7 +306,7 @@ def get_or_create_direct_conversation(
 
     existing = db.scalar(select(Conversation).where(Conversation.direct_key == direct_key))
     if existing:
-        return _hydrate_conversations(db, [existing], current_user_id)[0]
+        return hydrate_conversations(db, [existing], current_user_id)[0]
 
     conv = Conversation(
         type="direct",
@@ -260,4 +327,4 @@ def get_or_create_direct_conversation(
         if conv is None:
             raise
 
-    return _hydrate_conversations(db, [conv], current_user_id)[0]
+    return hydrate_conversations(db, [conv], current_user_id)[0]

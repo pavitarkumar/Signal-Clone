@@ -77,6 +77,21 @@ export function useSocket(token: string | null, userId: number | null) {
 
       if (event.type === "conversation.updated") {
         convStore.applyConversationUpdated(event.data, userId);
+        return;
+      }
+
+      if (event.type === "group.updated") {
+        const updatedConv = event.data.conversation;
+        const wasActiveOpen =
+          convStore.selectedId === updatedConv.id &&
+          typeof document !== "undefined" &&
+          document.visibilityState === "visible";
+        convStore.upsertConversation(
+          wasActiveOpen ? { ...updatedConv, unread_count: 0 } : updatedConv
+        );
+        if (!updatedConv.is_member) {
+          convStore.setTyping(updatedConv.id, userId, "", false);
+        }
       }
     });
 
@@ -110,6 +125,10 @@ export function useSocket(token: string | null, userId: number | null) {
 
     const markVisibleMessagesRead = () => {
       if (document.visibilityState !== "visible") return;
+      const conv = useConversationsStore
+        .getState()
+        .items.find((c) => c.id === selectedId);
+      if (conv && !conv.is_member) return;
       const msgs = useMessagesStore.getState().byConv[selectedId]?.items ?? [];
       const incomingIds = msgs
         .filter((m) => m.id > 0 && m.sender_id !== userId)

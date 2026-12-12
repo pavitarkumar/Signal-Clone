@@ -1,5 +1,6 @@
 from collections import defaultdict
-from sqlalchemy import select
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,14 +17,27 @@ from app.services.auth_service import AuthServiceError
 from app.services.conversation_service import (
     compute_receipt_status,
     ensure_active_member,
+    ensure_member_history_access,
     get_active_member_ids,
+    user_label,
 )
 
 
-def _sender_label(user: User | None) -> str:
-    if not user:
-        return "Unknown"
-    return user.display_name or (f"@{user.username}" if user.username else user.phone or f"User {user.id}")
+def _as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def next_conv_timestamp(db: Session, conversation_id: int) -> datetime:
+    """Return a strictly monotonic UTC timestamp for conversation messages/membership boundaries."""
+    now = utcnow()
+    latest = db.scalar(
+        select(func.max(Message.created_at)).where(Message.conversation_id == conversation_id)
+    )
+    if latest is not None:
+        latest_utc = _as_utc(latest)
+        if now <= latest_utc:
+            return latest_utc + timedelta(microseconds=1)
+    return now
 
 
 def serialize_messages(db: Session, rows: list[Message]) -> list[MessageOut]:
@@ -61,7 +75,7 @@ def serialize_messages(db: Session, rows: list[Message]) -> list[MessageOut]:
                 id=msg.id,
                 conversation_id=msg.conversation_id,
                 sender_id=msg.sender_id,
-                sender_name=_sender_label(sender),
+                sender_name=user_label(sender),
                 sender_avatar_url=sender.avatar_url if sender else None,
                 client_id=msg.client_id,
                 type=msg.type,
@@ -83,11 +97,16 @@ def list_messages_page(
     before: int | None = None,
     limit: int = 30,
 ) -> MessagesPageOut:
-    """Return cursor-paginated messages (oldest -> newest) for an authorized member."""
-    ensure_active_member(db, conversation_id, current_user_id)
+    """Return cursor-paginated messages respecting member join/leave history boundaries."""
+    _conv, my_member = ensure_member_history_access(db, conversation_id, current_user_id)
 
     page_size = max(1, min(limit, 100))
-    stmt = select(Message).where(Message.conversation_id == conversation_id)
+    stmt = select(Message).where(
+        Message.conversation_id == conversation_id,
+        Message.created_at >= my_member.joined_at,
+    )
+    if my_member.left_at is not None:
+        stmt = stmt.where(Message.created_at <= my_member.left_at)
     if before is not None:
         stmt = stmt.where(Message.id < before)
 
@@ -123,7 +142,7 @@ def create_message(
             raise AuthServiceError("client_id already used in another conversation", 409)
         return serialize_messages(db, [existing])[0], member_ids, False
 
-    now = utcnow()
+    now = next_conv_timestamp(db, conversation_id)
     msg = Message(
         conversation_id=conversation_id,
         sender_id=sender_id,

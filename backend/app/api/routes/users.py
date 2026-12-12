@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
@@ -6,7 +6,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.schemas.user import UserOut, UserProfileUpdate
 from app.services.auth_service import AuthServiceError
-from app.services.user_service import update_profile
+from app.services.user_service import search_users, update_profile
 
 router = APIRouter(tags=["users"])
 
@@ -29,3 +29,14 @@ def patch_me(
     except AuthServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     return UserOut.model_validate(updated)
+
+
+@router.get("/users/search", response_model=list[UserOut])
+def search_users_route(
+    q: str = Query(default="", max_length=64),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[UserOut]:
+    """Search users by display name, username, or phone."""
+    users = search_users(db, current_user.id, q)
+    return [UserOut.model_validate(u) for u in users]

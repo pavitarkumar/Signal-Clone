@@ -35,6 +35,16 @@ export function MessageBubble({
   isLastInGroup,
   onRetry,
 }: MessageBubbleProps) {
+  if (message.type === "system") {
+    return (
+      <div className="flex justify-center my-2.5">
+        <span className="rounded-full bg-bg-sidebar border border-divider/60 px-3.5 py-1 text-xs text-text-secondary text-center max-w-[85%]">
+          {message.body}
+        </span>
+      </div>
+    );
+  }
+
   const radiusCls = bubbleRadius(isOwn, isFirstInGroup, isLastInGroup);
   const spacingCls = isFirstInGroup ? "mt-3" : "mt-0.5";
 

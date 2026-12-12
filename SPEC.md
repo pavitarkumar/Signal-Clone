@@ -67,22 +67,22 @@ Indexes: messages (conversation_id, id), conversation_members (user_id).
 - Auth: POST /auth/request-otp, /auth/verify-otp (one field for phone number or username; mock fixed OTP 123456, no SMS/email), /auth/logout; GET and PATCH /me
 - Auth transport: Bearer token stored hashed in `sessions` with expiry, kept in `localStorage` on frontend.
 - Contacts: GET /contacts, POST /contacts, GET /users/search?q=
-- Conversations: GET /conversations, POST /conversations/direct, POST /conversations/group
-- Members: GET, POST /conversations/{id}/members; DELETE /conversations/{id}/members/{userId}
+- Conversations: GET /conversations, POST /conversations/direct, POST /conversations/group (creator is admin; name required)
+- Members: GET, POST /conversations/{id}/members (admin only); DELETE /conversations/{id}/members/{userId} (admin removes others; any active member can leave self; if last admin leaves, oldest active member is promoted)
 - Messages: GET /conversations/{id}/messages?before=&limit=, POST /conversations/{id}/messages
 - Reactions: PUT and DELETE /messages/{id}/reaction (one per user per message, in `api/routes/messages.py`)
 - Uploads: POST /uploads
 - WebSocket: /ws
   - Auth: client sends Bearer token as the first WebSocket message (not in the URL)
   - Client sends: auth, typing.start, typing.stop, message.delivered, message.read
-  - Server sends: message.new, message.status, typing, presence, conversation.updated, reaction.updated
+  - Server sends: message.new, message.status, typing, presence, conversation.updated, group.updated, reaction.updated
 
 ## 5. Rules
 - Status flow: sending (client only), sent (saved), delivered (all recipients received), read (all recipients read).
 - The client creates a client_id and shows the message at once, then replaces it with the server copy.
 - On reconnect, refetch conversations and missed messages.
-- Check membership on every conversation endpoint and socket event. Only admins add or remove members.
-- A removed member stops receiving new messages.
+- Check membership on every conversation endpoint and socket event. Only admins add or remove other members; any active member may leave.
+- A removed member cannot send and stops receiving new messages or events, but can read old history up to `left_at`. New/re-added members see messages only from `joined_at`.
 - Encryption is simulated. Say so in the UI and README. Never claim real end-to-end encryption.
 - No secrets in Git. Keep routes thin and logic in services. Avoid files over about 200 lines.
 

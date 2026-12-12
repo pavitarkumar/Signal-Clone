@@ -24,11 +24,11 @@ export function ConversationItem({
   let previewText = "No messages yet";
   if (last) {
     const body = last.body?.trim() || (last.type === "text" ? "" : `[${last.type}]`);
-    if (conversation.type === "group" && !isOutgoingLast) {
+    if (last.type === "system") {
+      previewText = body;
+    } else if (conversation.type === "group" && !isOutgoingLast) {
       const firstName = last.sender_name.split(" ")[0];
       previewText = `${firstName}: ${body}`;
-    } else if (isOutgoingLast) {
-      previewText = body;
     } else {
       previewText = body;
     }

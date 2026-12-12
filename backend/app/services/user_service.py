@@ -1,5 +1,5 @@
 import re
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
@@ -7,6 +7,25 @@ from app.schemas.user import UserProfileUpdate
 from app.services.auth_service import AuthServiceError
 
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.]{3,32}$")
+
+
+def search_users(
+    db: Session, current_user_id: int, query: str = "", limit: int = 25
+) -> list[User]:
+    """Search registered users by display name, username, or phone (excluding self)."""
+    q = query.strip()
+    stmt = select(User).where(User.id != current_user_id)
+    if q:
+        like = f"%{q}%"
+        stmt = stmt.where(
+            or_(
+                User.display_name.ilike(like),
+                User.username.ilike(like),
+                User.phone.ilike(like),
+            )
+        )
+    stmt = stmt.order_by(User.display_name.asc(), User.id.asc()).limit(max(1, min(limit, 50)))
+    return list(db.scalars(stmt).all())
 
 
 def update_profile(db: Session, user: User, payload: UserProfileUpdate) -> User:

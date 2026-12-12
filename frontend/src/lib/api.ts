@@ -8,6 +8,7 @@ import type {
 import type {
   ConversationItemData,
   CreateMessagePayload,
+  GroupMemberData,
   MessageData,
   MessagesPageResponse,
 } from "@/types/chat";
@@ -139,5 +140,35 @@ export const chatApi = {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+  createGroup(name: string, memberIds: number[]) {
+    return apiFetch<ConversationItemData>("/conversations/group", {
+      method: "POST",
+      body: JSON.stringify({ name, member_ids: memberIds }),
+    });
+  },
+  getGroupMembers(conversationId: number) {
+    return apiFetch<GroupMemberData[]>(`/conversations/${conversationId}/members`);
+  },
+  addGroupMembers(conversationId: number, userIds: number[]) {
+    return apiFetch<GroupMemberData[]>(`/conversations/${conversationId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ user_ids: userIds }),
+    });
+  },
+  removeOrLeaveMember(conversationId: number, userId: number) {
+    return apiFetch<ConversationItemData>(
+      `/conversations/${conversationId}/members/${userId}`,
+      { method: "DELETE" }
+    );
+  },
+};
+
+export const usersApi = {
+  search(query = "") {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    const qs = params.toString();
+    return apiFetch<User[]>(`/users/search${qs ? `?${qs}` : ""}`);
   },
 };

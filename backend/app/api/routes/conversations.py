@@ -4,14 +4,42 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_current_user
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.conversation import ConversationListItem, DirectConversationIn
+from app.realtime.events import build_event
+from app.realtime.manager import manager
+from app.schemas.conversation import (
+    AddMembersIn,
+    ConversationListItem,
+    CreateGroupIn,
+    DirectConversationIn,
+    GroupMemberOut,
+)
 from app.services.auth_service import AuthServiceError
 from app.services.conversation_service import (
     get_or_create_direct_conversation,
     list_user_conversations,
 )
+from app.services.group_service import (
+    add_group_members,
+    create_group_conversation,
+    hydrate_for_user,
+    list_group_members,
+    remove_or_leave_member,
+)
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
+
+
+async def _broadcast_group_state(db: Session, conv, user_ids: list[int], sys_msgs: list) -> None:
+    for msg_out in sys_msgs:
+        await manager.send_to_users(
+            user_ids, build_event("message.new", msg_out.model_dump(mode="json"))
+        )
+    for uid in set(user_ids):
+        item = hydrate_for_user(db, conv, uid)
+        await manager.send_to_user(
+            uid,
+            build_event("group.updated", {"conversation": item.model_dump(mode="json")}),
+        )
 
 
 @router.get("", response_model=list[ConversationListItem])
@@ -34,3 +62,75 @@ def create_direct_conversation(
         return get_or_create_direct_conversation(db, current_user.id, payload.user_id)
     except AuthServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+@router.post("/group", response_model=ConversationListItem)
+async def create_group(
+    payload: CreateGroupIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ConversationListItem:
+    """Create a group conversation with creator as admin."""
+    try:
+        conv, member_ids, sys_msg = create_group_conversation(
+            db, current_user, payload.name, payload.member_ids
+        )
+    except AuthServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    await _broadcast_group_state(db, conv, member_ids, [sys_msg])
+    return hydrate_for_user(db, conv, current_user.id)
+
+
+@router.get("/{conversation_id}/members", response_model=list[GroupMemberOut])
+def get_members(
+    conversation_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[GroupMemberOut]:
+    """List active members of a group conversation."""
+    try:
+        return list_group_members(db, conversation_id, current_user.id)
+    except AuthServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+@router.post("/{conversation_id}/members", response_model=list[GroupMemberOut])
+async def add_members(
+    conversation_id: int,
+    payload: AddMembersIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[GroupMemberOut]:
+    """Admin-only: add or re-add users to a group conversation."""
+    try:
+        conv, added_ids, active_ids, sys_msgs = add_group_members(
+            db, conversation_id, current_user, payload.user_ids
+        )
+    except AuthServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    if added_ids:
+        await _broadcast_group_state(db, conv, active_ids, sys_msgs)
+    return list_group_members(db, conversation_id, current_user.id)
+
+
+@router.delete("/{conversation_id}/members/{user_id}", response_model=ConversationListItem)
+async def remove_member(
+    conversation_id: int,
+    user_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ConversationListItem:
+    """Admin removes a member, or active member leaves the group."""
+    try:
+        conv, remaining_ids, sys_msg = remove_or_leave_member(
+            db, conversation_id, current_user, user_id
+        )
+    except AuthServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    # Notify remaining members and send final removal notice to target_user_id
+    notify_ids = list(dict.fromkeys([*remaining_ids, user_id]))
+    await _broadcast_group_state(db, conv, notify_ids, [sys_msg])
+    return hydrate_for_user(db, conv, current_user.id)

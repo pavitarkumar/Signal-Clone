@@ -16,11 +16,11 @@ Status legend:
 | Phase 2 | Auth, onboarding, session persistence | 4 | 4 | 100% |
 | Phase 3 | Three-column layout with real data from the API | 4 | 4 | 100% |
 | Phase 4 | Real-time direct messaging, receipts, typing, presence | 5 | 5 | 100% |
-| Phase 5 | Groups and admin controls | 0 | 3 | 0% |
+| Phase 5 | Groups and admin controls | 3 | 3 | 100% |
 | Phase 6 | Search, contacts, settings, toasts | 0 | 4 | 0% |
 | Phase 7 | Bonus: reply, reactions, attachments, disappearing messages, dark mode, shortcuts | 0 | 5 | 0% |
 | Phase 8 | Tests, README, deployment | 0 | 4 | 0% |
-| **Total** | **All Phases** | **19** | **35** | **54%** |
+| **Total** | **All Phases** | **22** | **35** | **63%** |
 
 ---
 
@@ -52,9 +52,9 @@ Status legend:
 - [x] **P4.5** Test real-time messaging, receipts progression, typing dots, online/last-seen presence, and reconnect sync across two concurrent sessions.
 
 ## Phase 5: Groups and admin controls
-- [ ] **P5.1** Implement backend group & member endpoints (`POST /conversations/group`, `GET /conversations/{id}/members`, `POST /conversations/{id}/members`, `DELETE /conversations/{id}/members/{userId}`) with admin-only add/remove checks and socket removal enforcement.
-- [ ] **P5.2** Implement frontend `NewGroupModal`, `GroupInfoPanel`, colored sender names in group bubbles, and admin member controls.
-- [ ] **P5.3** Test group creation, multi-recipient delivery/read aggregation, admin-only permissions, and verification that removed members stop receiving new messages.
+- [x] **P5.1** Implement backend group & member endpoints (`POST /conversations/group`, `GET /conversations/{id}/members`, `POST /conversations/{id}/members`, `DELETE /conversations/{id}/members/{userId}`) with admin-only add/remove checks and socket removal enforcement.
+- [x] **P5.2** Implement frontend `NewGroupModal`, `GroupInfoPanel`, colored sender names in group bubbles, and admin member controls.
+- [x] **P5.3** Test group creation, multi-recipient delivery/read aggregation, admin-only permissions, and verification that removed members stop receiving new messages.
 
 ## Phase 6: Search, contacts, settings, toasts
 - [ ] **P6.1** Implement backend contacts & user search endpoints (`GET /contacts`, `POST /contacts`, `GET /users/search?q=`).
@@ -105,6 +105,7 @@ Status legend:
 - **Reactions**: `PUT /messages/{id}/reaction` and `DELETE /messages/{id}/reaction` (one reaction per user per message), broadcasting `reaction.updated`, implemented in `api/routes/messages.py`.
 - Use CSS custom properties (variables) from Phase 1 so light theme is default and Phase 7 dark mode requires zero refactor.
 - Keep route handlers thin and isolate business logic inside `backend/app/services/`.
+- **Groups & Permissions (Phase 5)**: Separate history-read checks (`ensure_member_history_access`, enforcing `joined_at <= created_at <= left_at`) from active-member write/WS checks (`ensure_active_member`, `left_at IS NULL`) and admin checks (`ensure_group_admin`, `role == "admin"`). Added `GET /users/search?q=` early so `NewGroupModal` and `GroupInfoPanel` search real database users.
 
 ## Next task
-- Begin **Phase 5 (`P5.1` to `P5.3`)**: Groups and admin controls (`POST /conversations/group`, member add/remove, admin enforcement, `NewGroupModal`, `GroupInfoPanel`).
+- Begin **Phase 6 (`P6.1` to `P6.4`)**: Search, contacts, settings, and toasts (`GET /contacts`, `POST /contacts`, `Coming Soon` placeholders, `Settings` panels).

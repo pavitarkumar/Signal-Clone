@@ -128,8 +128,8 @@ def seed_database(db: Session) -> bool:
         )
         db.add(conv)
         db.flush()
-        db.add(ConversationMember(conversation_id=conv.id, user_id=u1.id, role="member"))
-        db.add(ConversationMember(conversation_id=conv.id, user_id=u2.id, role="member"))
+        db.add(ConversationMember(conversation_id=conv.id, user_id=u1.id, role="member", joined_at=now - timedelta(days=30)))
+        db.add(ConversationMember(conversation_id=conv.id, user_id=u2.id, role="member", joined_at=now - timedelta(days=30)))
         direct_convs.append((conv, u1, u2))
 
     # 3 Group conversations (>= 3 required)
@@ -150,7 +150,7 @@ def seed_database(db: Session) -> bool:
         db.flush()
         for m in members:
             role = "admin" if m.id == creator.id else "member"
-            db.add(ConversationMember(conversation_id=conv.id, user_id=m.id, role=role))
+            db.add(ConversationMember(conversation_id=conv.id, user_id=m.id, role=role, joined_at=now - timedelta(days=30)))
         group_convs.append((conv, members))
 
     msg_counter = 0

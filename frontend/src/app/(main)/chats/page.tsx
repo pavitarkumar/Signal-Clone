@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Layers, Loader2, Lock, LogOut, Phone, Settings, WifiOff } from "lucide-react";
+import { NewGroupModal } from "@/components/group/NewGroupModal";
 import { ChatPane } from "@/components/layout/ChatPane";
 import { NavRail, type NavTab } from "@/components/layout/NavRail";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -26,10 +27,12 @@ export default function ChatsPage() {
     loading: convLoading,
     error: convError,
     typingByConv,
+    groupVersion,
     fetchConversations,
     selectConversation,
     setSearchQuery,
     toggleUnreadOnly,
+    upsertConversation,
     applyOptimisticPreview,
     reset: resetConversations,
   } = useConversationsStore();
@@ -43,7 +46,8 @@ export default function ChatsPage() {
   } = useMessagesStore();
 
   const [activeTab, setActiveTab] = useState<NavTab>("chats");
-  const [composeNotice, setComposeNotice] = useState(false);
+  const [newGroupOpen, setNewGroupOpen] = useState(false);
+  const [showGroupInfo, setShowGroupInfo] = useState(false);
 
   const socketStatus = useSocket(token, user && !isNewUser ? user.id : null);
 
@@ -65,6 +69,7 @@ export default function ChatsPage() {
   }, [hydrated, user, isNewUser, router, fetchConversations]);
 
   useEffect(() => {
+    setShowGroupInfo(false);
     if (selectedId !== null) {
       void loadInitial(selectedId);
     }
@@ -113,21 +118,15 @@ export default function ChatsPage() {
         </div>
       )}
 
-      {composeNotice && (
-        <div
-          role="status"
-          className="fixed top-4 right-4 z-50 rounded-xl bg-text-primary text-white text-xs px-3.5 py-2.5 shadow-lg flex items-center gap-3"
-        >
-          <span>Starting new chats &amp; contacts comes in Phase 6.</span>
-          <button
-            type="button"
-            onClick={() => setComposeNotice(false)}
-            className="text-white/80 hover:text-white font-semibold"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
+      <NewGroupModal
+        open={newGroupOpen}
+        onClose={() => setNewGroupOpen(false)}
+        onCreated={(conv) => {
+          upsertConversation(conv);
+          selectConversation(conv.id);
+          void loadInitial(conv.id, true);
+        }}
+      />
 
       <div className="h-full w-full md:grid md:grid-cols-[72px_320px_1fr]">
         <NavRail
@@ -157,7 +156,7 @@ export default function ChatsPage() {
                 onToggleUnread={toggleUnreadOnly}
                 onRetry={() => void fetchConversations()}
                 onLogout={handleLogout}
-                onComposeHint={() => setComposeNotice(true)}
+                onNewGroup={() => setNewGroupOpen(true)}
               />
             </div>
 
@@ -169,6 +168,10 @@ export default function ChatsPage() {
                 typingUsers={
                   selectedConversation ? typingByConv[selectedConversation.id] ?? [] : []
                 }
+                showGroupInfo={showGroupInfo}
+                groupVersion={groupVersion}
+                onToggleGroupInfo={() => setShowGroupInfo((v) => !v)}
+                onConversationUpdated={(conv) => upsertConversation(conv)}
                 onBack={() => selectConversation(null)}
                 onLoadOlder={() => {
                   if (selectedConversation) void loadOlder(selectedConversation.id);

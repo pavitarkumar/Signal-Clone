@@ -1,12 +1,38 @@
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class DirectConversationIn(BaseModel):
     """Request body to start or open a 1:1 conversation."""
 
     user_id: int
+
+
+class CreateGroupIn(BaseModel):
+    """Request body to create a group conversation."""
+
+    name: str = Field(..., min_length=1, max_length=160)
+    member_ids: list[int] = Field(default_factory=list)
+
+
+class AddMembersIn(BaseModel):
+    """Request body to add one or more users to a group."""
+
+    user_ids: list[int] = Field(..., min_length=1)
+
+
+class GroupMemberOut(BaseModel):
+    """Member entry returned for a group conversation."""
+
+    user_id: int
+    display_name: str
+    username: str | None = None
+    phone: str | None = None
+    avatar_url: str | None = None
+    role: Literal["admin", "member"]
+    is_online: bool = False
+    joined_at: datetime
 
 
 class LastMessagePreview(BaseModel):
@@ -30,5 +56,8 @@ class ConversationListItem(BaseModel):
     is_online: bool = False
     last_seen_at: datetime | None = None
     unread_count: int = 0
+    is_member: bool = True
+    my_role: Literal["admin", "member"] | None = None
+    member_count: int = 2
     updated_at: datetime
     last_message: LastMessagePreview | None = None

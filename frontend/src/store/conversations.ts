@@ -32,11 +32,13 @@ interface ConversationsState {
   loading: boolean;
   error: string | null;
   typingByConv: Record<number, TypingUserInfo[]>;
+  groupVersion: number;
   fetchConversations: () => Promise<void>;
   selectConversation: (id: number | null) => void;
   setSearchQuery: (q: string) => void;
   toggleUnreadOnly: () => void;
   clearUnread: (convId: number) => void;
+  upsertConversation: (conv: ConversationItemData) => void;
   applyOptimisticPreview: (convId: number, msg: MessageData) => void;
   applyIncomingMessage: (
     msg: MessageData,
@@ -68,6 +70,7 @@ export const useConversationsStore = create<ConversationsState>((set, get) => ({
   loading: false,
   error: null,
   typingByConv: {},
+  groupVersion: 0,
 
   fetchConversations: async () => {
     set({ loading: true, error: null });
@@ -95,6 +98,18 @@ export const useConversationsStore = create<ConversationsState>((set, get) => ({
     set((s) => ({
       items: s.items.map((c) => (c.id === convId ? { ...c, unread_count: 0 } : c)),
     })),
+
+  upsertConversation: (conv: ConversationItemData) =>
+    set((s) => {
+      const exists = s.items.some((c) => c.id === conv.id);
+      const updated = exists
+        ? s.items.map((c) => (c.id === conv.id ? conv : c))
+        : [conv, ...s.items];
+      return {
+        items: sortByRecent(updated),
+        groupVersion: s.groupVersion + 1,
+      };
+    }),
 
   applyOptimisticPreview: (convId: number, msg: MessageData) =>
     set((s) => {
@@ -235,5 +250,6 @@ export const useConversationsStore = create<ConversationsState>((set, get) => ({
       loading: false,
       error: null,
       typingByConv: {},
+      groupVersion: 0,
     }),
 }));

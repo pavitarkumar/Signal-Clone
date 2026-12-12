@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, MoreHorizontal, MoreVertical, Pencil, Search, SquarePen } from "lucide-react";
+import { LogOut, MoreHorizontal, MoreVertical, Pencil, Search, SquarePen, Users } from "lucide-react";
 import { ConversationItem } from "@/components/chat-list/ConversationItem";
 import { SearchBar } from "@/components/chat-list/SearchBar";
 import { Avatar } from "@/components/ui/Avatar";
@@ -20,7 +20,7 @@ interface SidebarProps {
   onToggleUnread: () => void;
   onRetry: () => void;
   onLogout: () => void;
-  onComposeHint: () => void;
+  onNewGroup: () => void;
 }
 
 export function Sidebar({
@@ -36,7 +36,7 @@ export function Sidebar({
   onToggleUnread,
   onRetry,
   onLogout,
-  onComposeHint,
+  onNewGroup,
 }: SidebarProps) {
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filtered = conversations.filter((conv) => {
@@ -56,9 +56,18 @@ export function Sidebar({
         <div className="flex items-center gap-1">
           <button
             type="button"
+            aria-label="New group"
+            title="New group"
+            onClick={onNewGroup}
+            className="h-8 w-8 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <Users className="h-[18px] w-[18px]" />
+          </button>
+          <button
+            type="button"
             aria-label="New message"
-            title="New message (Phase 6)"
-            onClick={onComposeHint}
+            title="New group"
+            onClick={onNewGroup}
             className="h-8 w-8 rounded-full flex items-center justify-center text-text-primary hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <SquarePen className="h-[18px] w-[18px]" />
@@ -169,8 +178,8 @@ export function Sidebar({
       {/* Mobile Floating Compose Button matching phone inside app ui */}
       <button
         type="button"
-        aria-label="New message"
-        onClick={onComposeHint}
+        aria-label="New group"
+        onClick={onNewGroup}
         className="md:hidden fixed right-4 bottom-20 h-14 w-14 rounded-2xl bg-[#DCE3F9] text-text-primary shadow-md flex items-center justify-center hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent z-10"
       >
         <Pencil className="h-5 w-5" />
