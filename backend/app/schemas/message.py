@@ -1,6 +1,7 @@
-from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel, Field
+
+from app.schemas.common import UtcDatetime
 
 
 class CreateMessageIn(BaseModel):
@@ -30,8 +31,8 @@ class MessageOut(BaseModel):
     type: str
     body: str | None = None
     reply_to_id: int | None = None
-    created_at: datetime
-    expires_at: datetime | None = None
+    created_at: UtcDatetime
+    expires_at: UtcDatetime | None = None
     status: Literal["sent", "delivered", "read"] = "sent"
     reactions: list[ReactionSummary] = []
 

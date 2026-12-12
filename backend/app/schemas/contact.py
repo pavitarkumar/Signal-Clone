@@ -1,5 +1,6 @@
-from datetime import datetime
 from pydantic import BaseModel, Field
+
+from app.schemas.common import UtcDatetime
 
 
 class ContactCreateIn(BaseModel):
@@ -19,5 +20,5 @@ class ContactOut(BaseModel):
     avatar_url: str | None = None
     about: str | None = None
     is_online: bool = False
-    last_seen_at: datetime | None = None
-    created_at: datetime
+    last_seen_at: UtcDatetime | None = None
+    created_at: UtcDatetime

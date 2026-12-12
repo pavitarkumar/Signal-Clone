@@ -1,6 +1,7 @@
-from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel, Field
+
+from app.schemas.common import UtcDatetime
 
 
 class DirectConversationIn(BaseModel):
@@ -32,7 +33,7 @@ class GroupMemberOut(BaseModel):
     avatar_url: str | None = None
     role: Literal["admin", "member"]
     is_online: bool = False
-    joined_at: datetime
+    joined_at: UtcDatetime
 
 
 class LastMessagePreview(BaseModel):
@@ -41,7 +42,7 @@ class LastMessagePreview(BaseModel):
     sender_name: str
     type: str
     body: str | None = None
-    created_at: datetime
+    created_at: UtcDatetime
     status: Literal["sent", "delivered", "read"] | None = None
 
 
@@ -54,10 +55,10 @@ class ConversationListItem(BaseModel):
     avatar_url: str | None = None
     peer_user_id: int | None = None
     is_online: bool = False
-    last_seen_at: datetime | None = None
+    last_seen_at: UtcDatetime | None = None
     unread_count: int = 0
     is_member: bool = True
     my_role: Literal["admin", "member"] | None = None
     member_count: int = 2
-    updated_at: datetime
+    updated_at: UtcDatetime
     last_message: LastMessagePreview | None = None

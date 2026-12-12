@@ -11,10 +11,19 @@ export function getSenderColor(senderId: number): string {
   return SENDER_COLORS[Math.abs(senderId) % SENDER_COLORS.length];
 }
 
+export function parseServerDate(iso: string): Date {
+  const trimmed = iso.trim();
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  if (!hasTz && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(trimmed)) {
+    return new Date(`${trimmed.replace(" ", "T")}Z`);
+  }
+  return new Date(trimmed);
+}
+
 export function formatConversationTime(iso: string): string {
-  const date = new Date(iso);
+  const date = parseServerDate(iso);
   const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
+  const diffMs = Math.max(0, now.getTime() - date.getTime());
   const diffMins = Math.floor(diffMs / 60000);
 
   if (diffMins < 1) return "now";
@@ -36,21 +45,17 @@ export function formatConversationTime(iso: string): string {
 }
 
 export function formatMessageTime(iso: string): string {
-  const date = new Date(iso);
-  const now = new Date();
-  const diffMins = Math.floor((now.getTime() - date.getTime()) / 60000);
-  if (diffMins >= 0 && diffMins < 1) return "now";
-  if (diffMins >= 1 && diffMins < 60) return `${diffMins}m`;
+  const date = parseServerDate(iso);
   return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 export function getDateKey(iso: string): string {
-  const d = new Date(iso);
+  const d = parseServerDate(iso);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
 export function formatDateSeparator(iso: string): string {
-  const date = new Date(iso);
+  const date = parseServerDate(iso);
   const now = new Date();
   const todayKey = getDateKey(now.toISOString());
   const yest = new Date(now);

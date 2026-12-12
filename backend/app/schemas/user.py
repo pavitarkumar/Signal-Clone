@@ -1,5 +1,6 @@
-from datetime import datetime
 from pydantic import BaseModel, ConfigDict
+
+from app.schemas.common import UtcDatetime
 
 
 class UserOut(BaseModel):
@@ -13,8 +14,8 @@ class UserOut(BaseModel):
     display_name: str
     avatar_url: str | None = None
     about: str | None = None
-    last_seen_at: datetime | None = None
-    created_at: datetime
+    last_seen_at: UtcDatetime | None = None
+    created_at: UtcDatetime
 
 
 class UserProfileUpdate(BaseModel):

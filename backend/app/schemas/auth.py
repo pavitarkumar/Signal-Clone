@@ -1,6 +1,6 @@
-from datetime import datetime
 from pydantic import BaseModel, Field
 
+from app.schemas.common import UtcDatetime
 from app.schemas.user import UserOut
 
 
@@ -25,6 +25,6 @@ class VerifyOtpIn(BaseModel):
 class AuthSessionOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
-    expires_at: datetime
+    expires_at: UtcDatetime
     is_new_user: bool
     user: UserOut

@@ -83,3 +83,21 @@ def test_contacts_list_add_and_user_search(tmp_path):
             maya_id = db.scalar(select(User.id).where(User.username == "maya"))
         self_add = client.post("/contacts", headers=maya_h, json={"user_id": maya_id})
         assert self_add.status_code == 400
+
+
+def test_timestamps_include_utc_offset(tmp_path):
+    with _setup(tmp_path) as (client, _TestSession):
+        maya_h = _auth_headers(client, "maya")
+        convs = client.get("/conversations", headers=maya_h).json()
+        assert len(convs) > 0
+        conv_id = convs[0]["id"]
+        assert convs[0]["updated_at"].endswith(("Z", "+00:00"))
+
+        sent = client.post(
+            f"/conversations/{conv_id}/messages",
+            headers=maya_h,
+            json={"client_id": "utc-check-1", "type": "text", "body": "Checking UTC offset"},
+        )
+        assert sent.status_code == 200
+        assert sent.json()["created_at"].endswith(("Z", "+00:00"))
+

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 def build_event(event_type: str, data: dict) -> dict:
@@ -7,12 +7,17 @@ def build_event(event_type: str, data: dict) -> dict:
 
 
 def presence_event(user_id: int, is_online: bool, last_seen_at: datetime | None) -> dict:
+    utc_last_seen = (
+        (last_seen_at if last_seen_at.tzinfo is not None else last_seen_at.replace(tzinfo=timezone.utc))
+        if last_seen_at
+        else None
+    )
     return build_event(
         "presence",
         {
             "user_id": user_id,
             "is_online": is_online,
-            "last_seen_at": last_seen_at.isoformat() if last_seen_at else None,
+            "last_seen_at": utc_last_seen.isoformat() if utc_last_seen else None,
         },
     )
 
