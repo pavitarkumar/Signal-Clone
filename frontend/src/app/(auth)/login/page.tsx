@@ -6,6 +6,11 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
+import {
+  IS_FIREBASE_OTP_ENABLED,
+  isPhoneLikeInput,
+  normalizeIndianPhoneClient,
+} from "@/lib/firebase";
 import { useAuthStore } from "@/store/auth";
 
 export default function LoginPage() {
@@ -47,11 +52,23 @@ export default function LoginPage() {
       return;
     }
 
+    let target = clean;
+    if (IS_FIREBASE_OTP_ENABLED && isPhoneLikeInput(clean)) {
+      const normalized = normalizeIndianPhoneClient(clean);
+      if (!normalized) {
+        setLocalError(
+          "Only Indian phone numbers (+91) are supported for SMS OTP. Use a username or demo account."
+        );
+        return;
+      }
+      target = normalized;
+    }
+
     try {
-      await requestOtp(clean);
+      await requestOtp(target, "recaptcha-container");
       router.push("/verify");
     } catch {
-      // store holds API error
+      // store holds API / Firebase error
     }
   }
 
@@ -89,7 +106,7 @@ export default function LoginPage() {
           <span>Back</span>
         </Link>
         <span className="text-xs font-medium text-accent bg-blue-50 px-2.5 py-1 rounded-full">
-          Demo OTP: 123456
+          {IS_FIREBASE_OTP_ENABLED ? "Indian SMS OTP (+91)" : "Demo OTP: 123456"}
         </span>
       </div>
 
@@ -99,9 +116,19 @@ export default function LoginPage() {
             Phone number or username
           </h1>
           <p className="text-sm text-text-secondary">
-            Demo mode: no SMS is sent. Enter your phone number (e.g.{" "}
-            <span className="font-medium text-text-primary">+919306604268</span>) or username (e.g.{" "}
-            <span className="font-medium text-text-primary">pavitar</span>).
+            {IS_FIREBASE_OTP_ENABLED ? (
+              <>
+                Enter an Indian mobile number (<span className="font-medium text-text-primary">+91</span>) for SMS verification, or a username (e.g.{" "}
+                <span className="font-medium text-text-primary">pavitar</span>) with demo code{" "}
+                <span className="font-medium text-text-primary">123456</span>.
+              </>
+            ) : (
+              <>
+                Demo mode: no SMS is sent. Enter your phone number (e.g.{" "}
+                <span className="font-medium text-text-primary">+919306604268</span>) or username (e.g.{" "}
+                <span className="font-medium text-text-primary">pavitar</span>).
+              </>
+            )}
           </p>
         </div>
 
@@ -117,7 +144,7 @@ export default function LoginPage() {
             type="text"
             autoFocus
             autoComplete="username"
-            placeholder="+91 93066 04268 or pavitar"
+            placeholder={IS_FIREBASE_OTP_ENABLED ? "+91 98765 43210 or pavitar" : "+91 93066 04268 or pavitar"}
             value={identifier}
             onChange={(e) => {
               setIdentifier(e.target.value);
@@ -133,24 +160,26 @@ export default function LoginPage() {
           {displayError && <p className="text-xs text-red-600">{displayError}</p>}
         </div>
 
+        <div id="recaptcha-container" />
+
         <div className="flex items-center justify-between pt-2">
           <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={loading}
-              onClick={() => handleDemo("+919306604268")}
+              onClick={() => handleDemo("pavitar")}
               className="text-xs font-medium text-accent hover:underline disabled:opacity-50"
             >
-              {demoLoading === "+919306604268" ? "Signing in..." : "Try Pavitar"}
+              {demoLoading === "pavitar" ? "Signing in..." : "Try Pavitar"}
             </button>
             <span className="text-text-secondary text-xs">·</span>
             <button
               type="button"
               disabled={loading}
-              onClick={() => handleDemo("+14155550101")}
+              onClick={() => handleDemo("maya")}
               className="text-xs font-medium text-accent hover:underline disabled:opacity-50"
             >
-              {demoLoading === "+14155550101" ? "Signing in..." : "Try Maya"}
+              {demoLoading === "maya" ? "Signing in..." : "Try Maya"}
             </button>
           </div>
 

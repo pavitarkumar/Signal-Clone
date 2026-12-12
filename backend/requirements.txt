@@ -4,5 +4,8 @@ sqlalchemy==2.1.10
 pydantic==2.14.4
 pydantic-settings==2.16.4
 python-multipart==0.0.34
+google-auth==2.63.5
+requests==2.34.2
+cryptography==51.0.1
 pytest==9.2.0
 httpx==0.29.0

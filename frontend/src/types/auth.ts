@@ -13,6 +13,7 @@ export interface RequestOtpResponse {
   ok: boolean;
   identifier: string;
   identifier_type: "phone" | "username";
+  otp_provider?: "mock" | "firebase";
   message: string;
 }
 
