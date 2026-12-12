@@ -22,6 +22,7 @@ A full-stack real-time messaging web application inspired by Signal Desktop and 
 - **Real-Time Messaging (`/ws`):** First-message WebSocket token authentication (no token in URL), multi-tab delivery, monotonic status progression (`sending` → `sent` → `delivered` → `read`), idempotent sending (`client_id` deduplication), typing indicators, online/last-seen presence, automatic exponential-backoff reconnect with state refresh.
 - **Group Chats & Admin Controls:** Group creation, member list, admin-only add/remove/re-add (checked on server), leave group with oldest-member admin auto-promotion, system event messages, join/leave visibility windows (removed members keep old history but receive no new messages or events; newly joined members see history only from join time).
 - **1-to-1 Voice & Video Calls (WebRTC):** Audio and video calling over existing `/ws` signaling (`call.invite`, `call.accept`, `call.reject`, `call.offer`, `call.answer`, `call.ice`, `call.end`, `call.busy`), multi-tab ringing, 30s timeout, busy detection, ICE candidate queueing, mute/camera toggles, STUN by default + optional authenticated TURN via `/calls/ice-servers`.
+- **Group Voice & Video Calls (WebRTC Mesh, max 5):** P2P mesh calls over isolated `/ws` `gcall.*` events (`gcall.start`, `gcall.join`, `gcall.leave`, `gcall.decline`, `gcall.offer`, `gcall.answer`, `gcall.ice`, `gcall.media`). Only active group members can start/join; server enforces a strict **5-participant cap** (even on concurrent joins) with 1 active call per group and 1 active call per user. The newest joiner creates offers to avoid SDP glare, video resolution/bitrate scales down as peers join (`<= 480x360`), removed/left members drop immediately, and the call ends cleanly when the last participant leaves or disconnects.
 - **Bonus Features:**
   - **Replies:** Quoted message previews with cross-conversation target validation on server and click-to-jump highlight.
   - **Emoji Reactions:** Interactive quick picker and toggle pills, persisted with one reaction per user per message and live `reaction.updated` WebSocket sync.
@@ -168,12 +169,12 @@ erDiagram
 | **Conversations & Groups** | `GET /conversations`, `POST /conversations/direct`, `POST /conversations/group`, `GET/POST /conversations/{id}/members`, `DELETE /conversations/{id}/members/{uid}`, `PATCH /conversations/{id}/disappearing` | Server-enforced membership & group admin checks |
 | **Messages & Reactions** | `GET /conversations/{id}/messages?before=&limit=`, `POST /conversations/{id}/messages`, `PUT /messages/{id}/reaction`, `DELETE /messages/{id}/reaction` | Keyset pagination, `client_id` idempotency, SQL expiry filtering |
 | **Uploads & Downloads** | `POST /uploads?kind=avatar\|attachment`, `GET /attachments/{id}` | Magic-byte inspection; avatars in `/uploads`, chat files private behind member check |
-| **Calls** | `GET /calls/ice-servers` | Returns STUN defaults and configured TURN credentials to logged-in users |
+| **Calls** | `GET /calls/ice-servers`, `GET /calls/group-active` | Returns STUN defaults/configured TURN credentials and active group call states for the user's groups |
 
 ### WebSocket (`/ws`)
 - **Authentication:** Client connects to `/ws` and must send `{"type": "auth", "token": "<bearer>"}` within 5 seconds (tokens are never passed in the WebSocket query string). Server responds with `auth.ok` or closes with `4001`.
-- **Client → Server:** `typing.start`, `typing.stop`, `message.delivered`, `message.read`, `call.invite`, `call.accept`, `call.reject`, `call.offer`, `call.answer`, `call.ice`, `call.end`, `call.busy`.
-- **Server → Client:** `message.new`, `message.status`, `reaction.updated`, `typing`, `presence`, `conversation.updated`, `group.updated`, and peer call signaling events.
+- **Client → Server:** `typing.start`, `typing.stop`, `message.delivered`, `message.read`, 1:1 `call.*` (`invite`, `accept`, `reject`, `offer`, `answer`, `ice`, `end`, `busy`), and group mesh `gcall.*` (`start`, `join`, `leave`, `decline`, `offer`, `answer`, `ice`, `media`).
+- **Server → Client:** `message.new`, `message.status`, `reaction.updated`, `typing`, `presence`, `conversation.updated`, `group.updated`, 1:1 `call.*`, and group `gcall.*` (`state`, `ring`, `joined`, `peer_joined`, `peer_left`, `media`, `removed`, `offer`, `answer`, `ice`, `error`).
 
 ---
 
@@ -245,9 +246,14 @@ npm run build
 - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT` (single instance / single worker only — active WebSockets live in process memory)
 - **Environment Variables:** `ENV=production`, `DATABASE_URL=sqlite:///./signal_clone.db`, `CORS_ORIGINS=https://your-app.vercel.app`, `SEED_ON_STARTUP=true`, `SESSION_TTL_HOURS=168`, `UPLOAD_DIR=uploads`, `MAX_UPLOAD_MB=10`, `OTP_PROVIDER=mock|firebase`, `FIREBASE_PROJECT_ID`, `STUN_URLS`, and optional `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`.
 
-### 1-to-1 Voice & Video Calls + Metered TURN
+### 1-to-1 & Group Voice/Video Calls + Metered TURN
 - `GET /calls/ice-servers` serves Google STUN URLs by default.
 - For strict mobile carrier or symmetric NAT firewalls, configure a free **[Metered TURN](https://www.metered.ca/tools/openrelay/)** credential and set `TURN_URLS`, `TURN_USERNAME`, and `TURN_CREDENTIAL` in Render Environment Variables. Credentials are returned only to authenticated users.
+- **Group Call Limits (WebRTC Mesh):**
+  - Strictly capped at **5 participants** per group call (attempts by a 6th user—or two users racing for the 5th seat—receive `"Call is full"`).
+  - Each user can participate in **1 active call at a time** (1-to-1 and group busy states are shared), and each group supports **1 active call at a time**.
+  - Because WebRTC mesh connects every peer directly (`N×(N-1)/2` peer connections, up to 10 connections per call at `N=5`), outgoing video starts capped at `480×360` and steps down (`360×270` at 3 peers, `320×240` + lower bitrate at 4–5 peers) to protect client CPU and upload bandwidth.
+  - Active group call rooms live in single-worker backend memory; server sleeps or restarts drop ongoing rooms cleanly.
 
 ### Frontend on Vercel
 - **Root Directory:** `frontend` (`Next.js`)
@@ -257,8 +263,8 @@ npm run build
 
 ## Mocked Parts, Assumptions & Hosting Limits
 
-1. **Simulated Encryption & Coming Soon Sections:** Message encryption is simulated (no Signal X3DH/Double Ratchet key exchange on client). Under navigation/settings, **Stories**, **Call History**, and **Linked Devices** are labeled *Coming Soon* placeholders while live 1-to-1 calling runs directly from any direct chat header.
-2. **Assumptions:** Single-node backend deployment (in-memory `ConnectionManager` & `CallCoordinator`); no email/SMS fallback outside Firebase phone mode; English UI labels.
+1. **Simulated Encryption & Coming Soon Sections:** Message encryption is simulated (no Signal X3DH/Double Ratchet key exchange on client). Under navigation/settings, **Stories**, **Call History**, and **Linked Devices** are labeled *Coming Soon* placeholders while live 1-to-1 and group calling run directly from chat headers.
+2. **Assumptions & Call Architecture Limits:** Single-node backend deployment (in-memory `ConnectionManager`, `CallCoordinator`, and `GroupCallCoordinator`); group calls use full-mesh WebRTC without an SFU media server, which intentionally limits calls to **5 participants** and requires adequate client upload bandwidth; no email/SMS fallback outside Firebase phone mode; English UI labels.
 3. **Render Free Plan Reset Limit:** Render Free sleeps after ~15 minutes of inactivity (causing ~50s cold-start wakeups and temporary WebSocket disconnects handled via backoff reconnect) and uses an **ephemeral filesystem**. Every sleep restart or redeploy wipes `signal_clone.db`, `uploads/`, and `uploads_attachments/`, resetting the database cleanly to seed data. Persistent storage requires a paid Render instance + disk (outside free assignment hosting).
 
 ---
