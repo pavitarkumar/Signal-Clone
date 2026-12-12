@@ -76,7 +76,9 @@ def test_ice_servers_auth_and_turn_config(tmp_path):
             settings.turn_urls = ""
             res_stun = client.get("/calls/ice-servers", headers={"Authorization": f"Bearer {token}"})
             assert res_stun.status_code == 200
-            servers = res_stun.json()["ice_servers"]
+            body_stun = res_stun.json()
+            assert body_stun["has_turn"] is False
+            servers = body_stun["ice_servers"]
             assert len(servers) == 1
             assert any("stun:" in u for u in servers[0]["urls"])
 
@@ -85,7 +87,9 @@ def test_ice_servers_auth_and_turn_config(tmp_path):
             settings.turn_credential = "demo_pass"
             res_turn = client.get("/calls/ice-servers", headers={"Authorization": f"Bearer {token}"})
             assert res_turn.status_code == 200
-            servers_turn = res_turn.json()["ice_servers"]
+            body_turn = res_turn.json()
+            assert body_turn["has_turn"] is True
+            servers_turn = body_turn["ice_servers"]
             assert len(servers_turn) == 2
             assert servers_turn[1]["username"] == "demo_user"
             assert servers_turn[1]["credential"] == "demo_pass"

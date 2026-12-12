@@ -198,6 +198,6 @@ export const contactsApi = {
 
 export const callsApi = {
   getIceServers() {
-    return apiFetch<{ ice_servers: IceServerConfig[] }>("/calls/ice-servers");
+    return apiFetch<{ ice_servers: IceServerConfig[]; has_turn?: boolean }>("/calls/ice-servers");
   },
 };

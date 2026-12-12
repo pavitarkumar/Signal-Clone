@@ -9,7 +9,8 @@ import { formatCallDuration } from "@/lib/webrtc";
 interface CallOverlayProps {
   call: CallSessionView | null;
   localStream: MediaStream | null;
-  remoteStream: MediaStream | null;
+  remoteAudioStream: MediaStream | null;
+  remoteVideoStream: MediaStream | null;
   onAccept: () => void;
   onReject: () => void;
   onEnd: () => void;
@@ -20,7 +21,8 @@ interface CallOverlayProps {
 export function CallOverlay({
   call,
   localStream,
-  remoteStream,
+  remoteAudioStream,
+  remoteVideoStream,
   onAccept,
   onReject,
   onEnd,
@@ -43,36 +45,39 @@ export function CallOverlay({
 
   useEffect(() => {
     const videoEl = remoteVideoRef.current;
+    if (!videoEl) return;
+    videoEl.srcObject = remoteVideoStream;
+    if (remoteVideoStream) {
+      void videoEl.play().catch(() => {});
+    }
+  }, [remoteVideoStream]);
+
+  useEffect(() => {
     const audioEl = remoteAudioRef.current;
-
-    if (videoEl) {
-      videoEl.srcObject = remoteStream;
-      if (remoteStream) {
-        void videoEl.play().catch(() => {});
-      }
+    if (!audioEl) return;
+    audioEl.muted = false;
+    audioEl.volume = 1;
+    audioEl.srcObject = remoteAudioStream;
+    if (remoteAudioStream) {
+      void audioEl
+        .play()
+        .then(() => setAudioBlocked(false))
+        .catch(() => setAudioBlocked(true));
+    } else {
+      setAudioBlocked(false);
     }
+  }, [remoteAudioStream]);
 
-    if (audioEl) {
-      audioEl.srcObject = remoteStream;
-      if (remoteStream) {
-        void audioEl
-          .play()
-          .then(() => setAudioBlocked(false))
-          .catch(() => setAudioBlocked(true));
-      } else {
-        setAudioBlocked(false);
-      }
-    }
-  }, [remoteStream]);
-
-  async function handleUnlockAudio() {
+  async function handleTapToHear() {
     const audioEl = remoteAudioRef.current;
     if (!audioEl) return;
     try {
+      audioEl.muted = false;
+      audioEl.volume = 1;
       await audioEl.play();
       setAudioBlocked(false);
     } catch {
-      // ignore if stream has not attached yet
+      // ignore if stream is not attached yet
     }
   }
 
@@ -101,7 +106,7 @@ export function CallOverlay({
       aria-label={`Call with ${call.peerName}`}
       className="fixed inset-0 z-50 flex flex-col justify-between bg-[#111318] text-white p-5 sm:p-8 select-none"
     >
-      {/* Always mounted remote audio + muted remote video for reliable mobile/desktop playback */}
+      {/* Dedicated audio element (never muted, independent of video stream updates) */}
       <audio ref={remoteAudioRef} autoPlay playsInline />
       <video
         ref={remoteVideoRef}
@@ -124,11 +129,11 @@ export function CallOverlay({
         {audioBlocked && (
           <button
             type="button"
-            onClick={() => void handleUnlockAudio()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 text-black px-3 py-1.5 text-xs font-semibold shadow-md"
+            onClick={() => void handleTapToHear()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-black px-3.5 py-1.5 text-xs font-semibold shadow-md animate-pulse"
           >
             <Volume2 className="h-3.5 w-3.5" />
-            <span>Tap for audio</span>
+            <span>Tap to hear</span>
           </button>
         )}
       </div>

@@ -15,7 +15,8 @@ const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { user, hydrated, loading, error, hydrate, updateProfile, clearError } = useAuthStore();
+  const { user, token, hydrated, loading, error, sessionError, hydrate, updateProfile, clearError } =
+    useAuthStore();
 
   const [displayName, setDisplayName] = useState("");
   const [about, setAbout] = useState("");
@@ -31,13 +32,15 @@ export default function ProfilePage() {
   useEffect(() => {
     if (!hydrated) return;
     if (!user) {
-      router.replace("/login");
+      if (!token || !sessionError) {
+        router.replace("/login");
+      }
       return;
     }
     setDisplayName(user.display_name || "");
     setAbout(user.about || "");
     setAvatarUrl(user.avatar_url || null);
-  }, [hydrated, user, router]);
+  }, [hydrated, user, token, sessionError, router]);
 
   async function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

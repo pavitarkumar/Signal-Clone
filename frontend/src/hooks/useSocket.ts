@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { showToast } from "@/components/ui/Toast";
+import { ApiError, authApi } from "@/lib/api";
 import { signalSocket } from "@/lib/socket";
+import { useAuthStore } from "@/store/auth";
 import { useConversationsStore } from "@/store/conversations";
 import { useMessagesStore } from "@/store/messages";
 import { useSettingsStore } from "@/store/settings";
@@ -27,6 +30,23 @@ export function useSocket(token: string | null, userId: number | null) {
     const unsubEvents = signalSocket.subscribe((event) => {
       const convStore = useConversationsStore.getState();
       const msgStore = useMessagesStore.getState();
+
+      if (event.type === "auth.error") {
+        void (async () => {
+          try {
+            await authApi.getMe();
+          } catch (err) {
+            if (err instanceof ApiError && err.status === 401) {
+              signalSocket.disconnect();
+              convStore.reset();
+              msgStore.reset();
+              showToast("Session expired or server restarted — please sign in again", "error");
+              useAuthStore.getState().handleUnauthorized();
+            }
+          }
+        })();
+        return;
+      }
 
       if (event.type === "message.new") {
         const msg = event.data;

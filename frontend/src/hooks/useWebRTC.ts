@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { showToast } from "@/components/ui/Toast";
 import { callsApi } from "@/lib/api";
 import { signalSocket } from "@/lib/socket";
-import { acquireCallMedia, stopMediaStream } from "@/lib/webrtc";
+import { acquireCallMedia, extractCandidateType, stopMediaStream } from "@/lib/webrtc";
 import type { CallStatus, CallType, ConversationItemData, IceServerConfig } from "@/types/chat";
 
 export interface CallSessionView {
@@ -25,16 +25,22 @@ export interface CallSessionView {
 export function useWebRTC(currentUserId: number | null) {
   const [call, setCall] = useState<CallSessionView | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
-  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [remoteAudioStream, setRemoteAudioStream] = useState<MediaStream | null>(null);
+  const [remoteVideoStream, setRemoteVideoStream] = useState<MediaStream | null>(null);
 
   const callRef = useRef<CallSessionView | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
+  const remoteAudioIdsRef = useRef<string>("");
+  const remoteVideoIdsRef = useRef<string>("");
   const iceServersRef = useRef<IceServerConfig[]>([{ urls: ["stun:stun.l.google.com:19302"] }]);
+  const hasTurnRef = useRef(false);
+  const relaySeenRef = useRef(false);
   const iceQueueRef = useRef<RTCIceCandidateInit[]>([]);
   const remoteDescSetRef = useRef(false);
   const acceptedHereRef = useRef(false);
+  const iceRestartTriedRef = useRef(false);
   const durationTimerRef = useRef<number | null>(null);
   const disconnectGraceRef = useRef<number | null>(null);
 
@@ -55,6 +61,7 @@ export function useWebRTC(currentUserId: number | null) {
     if (pcRef.current) {
       pcRef.current.ontrack = null;
       pcRef.current.onicecandidate = null;
+      pcRef.current.oniceconnectionstatechange = null;
       pcRef.current.onconnectionstatechange = null;
       pcRef.current.close();
       pcRef.current = null;
@@ -63,11 +70,16 @@ export function useWebRTC(currentUserId: number | null) {
     stopMediaStream(remoteStreamRef.current);
     localStreamRef.current = null;
     remoteStreamRef.current = null;
+    remoteAudioIdsRef.current = "";
+    remoteVideoIdsRef.current = "";
     setLocalStream(null);
-    setRemoteStream(null);
+    setRemoteAudioStream(null);
+    setRemoteVideoStream(null);
     iceQueueRef.current = [];
     remoteDescSetRef.current = false;
     acceptedHereRef.current = false;
+    iceRestartTriedRef.current = false;
+    relaySeenRef.current = false;
     syncCall(null);
   }, [syncCall]);
 
@@ -102,18 +114,38 @@ export function useWebRTC(currentUserId: number | null) {
       const pc = new RTCPeerConnection({ iceServers: servers });
       pcRef.current = pc;
       remoteDescSetRef.current = false;
+      iceRestartTriedRef.current = false;
+      relaySeenRef.current = false;
       iceQueueRef.current = [];
 
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      console.info("[WebRTC] PeerConnection created", {
+        audioTracks: stream.getAudioTracks().length,
+        videoTracks: stream.getVideoTracks().length,
+        iceServerCount: servers.length,
+        hasTurn: hasTurnRef.current,
+      });
 
       const remote = new MediaStream();
       remoteStreamRef.current = remote;
-      setRemoteStream(remote);
 
-      const updateRemoteVideoState = () => {
-        const hasVideo = remote
-          .getVideoTracks()
-          .some((t) => t.readyState === "live" && !t.muted);
+      const syncRemoteStreams = () => {
+        const audioTracks = remote.getAudioTracks();
+        const videoTracks = remote.getVideoTracks();
+        const audioKey = audioTracks.map((t) => t.id).sort().join(",");
+        const videoKey = videoTracks.map((t) => t.id).sort().join(",");
+
+        // Only replace audio stream reference when audio tracks actually change so <audio> never resets on video arrival
+        if (audioKey !== remoteAudioIdsRef.current) {
+          remoteAudioIdsRef.current = audioKey;
+          setRemoteAudioStream(audioTracks.length > 0 ? new MediaStream(audioTracks) : null);
+        }
+        if (videoKey !== remoteVideoIdsRef.current) {
+          remoteVideoIdsRef.current = videoKey;
+          setRemoteVideoStream(videoTracks.length > 0 ? new MediaStream(videoTracks) : null);
+        }
+
+        const hasVideo = videoTracks.some((t) => t.readyState === "live" && !t.muted);
         if (callRef.current) {
           syncCall({ ...callRef.current, hasRemoteVideo: hasVideo });
         }
@@ -121,57 +153,133 @@ export function useWebRTC(currentUserId: number | null) {
 
       pc.ontrack = (event) => {
         const track = event.track;
+        track.enabled = true;
         if (!remote.getTracks().some((t) => t.id === track.id)) {
           remote.addTrack(track);
         }
-        setRemoteStream(new MediaStream(remote.getTracks()));
-        updateRemoteVideoState();
-        track.onended = updateRemoteVideoState;
-        track.onmute = updateRemoteVideoState;
-        track.onunmute = updateRemoteVideoState;
+        console.info("[WebRTC] Remote track received", {
+          kind: track.kind,
+          readyState: track.readyState,
+          muted: track.muted,
+        });
+        syncRemoteStreams();
+        track.onended = syncRemoteStreams;
+        track.onmute = syncRemoteStreams;
+        track.onunmute = syncRemoteStreams;
       };
 
       pc.onicecandidate = (event) => {
         if (event.candidate) {
+          const candType = extractCandidateType(event.candidate.candidate);
+          if (candType === "relay") relaySeenRef.current = true;
+          console.info("[WebRTC] Local ICE candidate", { type: candType });
           signalSocket.send("call.ice", {
             call_id: callId,
             candidate: event.candidate.toJSON(),
           });
+        } else {
+          console.info("[WebRTC] Local ICE gathering complete", {
+            relayCandidateSeen: relaySeenRef.current,
+          });
+        }
+      };
+
+      const markConnected = () => {
+        if (disconnectGraceRef.current !== null) {
+          window.clearTimeout(disconnectGraceRef.current);
+          disconnectGraceRef.current = null;
+        }
+        iceRestartTriedRef.current = false;
+        if (callRef.current && callRef.current.status !== "active") {
+          syncCall({ ...callRef.current, status: "active" });
+          if (durationTimerRef.current === null) {
+            durationTimerRef.current = window.setInterval(() => {
+              if (!callRef.current || callRef.current.status !== "active") return;
+              syncCall({
+                ...callRef.current,
+                durationSeconds: callRef.current.durationSeconds + 1,
+              });
+            }, 1000);
+          }
+        }
+      };
+
+      const handleTemporaryDisconnect = (source: string) => {
+        const curr = callRef.current;
+        if (!curr) return;
+        console.info("[WebRTC] Temporary disconnect detected", { source, role: curr.role });
+        if (!iceRestartTriedRef.current && curr.role === "caller") {
+          iceRestartTriedRef.current = true;
+          showToast("Reconnecting call...", "info");
+          if (typeof pc.restartIce === "function") {
+            pc.restartIce();
+          }
+          void (async () => {
+            try {
+              const offer = await pc.createOffer({ iceRestart: true });
+              await pc.setLocalDescription(offer);
+              console.info("[WebRTC] Sent ICE restart offer");
+              signalSocket.send("call.offer", { call_id: curr.callId, sdp: offer });
+            } catch {
+              // fallback to grace timeout check below
+            }
+          })();
+        }
+
+        if (disconnectGraceRef.current === null) {
+          disconnectGraceRef.current = window.setTimeout(() => {
+            disconnectGraceRef.current = null;
+            const iceState = pcRef.current?.iceConnectionState;
+            const connState = pcRef.current?.connectionState;
+            if (iceState === "disconnected" || connState === "disconnected" || connState === "failed") {
+              showToast(
+                hasTurnRef.current
+                  ? "Call dropped due to network loss"
+                  : "Connection lost — TURN server may be needed for this network",
+                "error"
+              );
+              endCall("network_drop");
+            }
+          }, 7000);
+        }
+      };
+
+      const handleFailure = (source: string) => {
+        console.warn("[WebRTC] Connection failed", {
+          source,
+          hasTurn: hasTurnRef.current,
+          relaySeen: relaySeenRef.current,
+        });
+        showToast(
+          hasTurnRef.current
+            ? "Call connection failed"
+            : "Connection failed — no TURN relay configured for cross-network calls",
+          "error"
+        );
+        endCall("network_drop");
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        const state = pc.iceConnectionState;
+        console.info("[WebRTC] ICE state:", state);
+        if (state === "connected" || state === "completed") {
+          markConnected();
+        } else if (state === "disconnected") {
+          handleTemporaryDisconnect("ice");
+        } else if (state === "failed") {
+          handleFailure("ice");
         }
       };
 
       pc.onconnectionstatechange = () => {
         const state = pc.connectionState;
+        console.info("[WebRTC] Connection state:", state);
         if (state === "connected") {
-          if (disconnectGraceRef.current !== null) {
-            window.clearTimeout(disconnectGraceRef.current);
-            disconnectGraceRef.current = null;
-          }
-          if (callRef.current && callRef.current.status !== "active") {
-            syncCall({ ...callRef.current, status: "active" });
-            if (durationTimerRef.current === null) {
-              durationTimerRef.current = window.setInterval(() => {
-                if (!callRef.current || callRef.current.status !== "active") return;
-                syncCall({
-                  ...callRef.current,
-                  durationSeconds: callRef.current.durationSeconds + 1,
-                });
-              }, 1000);
-            }
-          }
+          markConnected();
         } else if (state === "disconnected") {
-          if (disconnectGraceRef.current === null) {
-            disconnectGraceRef.current = window.setTimeout(() => {
-              disconnectGraceRef.current = null;
-              if (pcRef.current?.connectionState === "disconnected") {
-                showToast("Call disconnected due to network issue", "error");
-                endCall("network_drop");
-              }
-            }, 4500);
-          }
+          handleTemporaryDisconnect("pc");
         } else if (state === "failed") {
-          showToast("Connection failed — check network or TURN config", "error");
-          endCall("network_drop");
+          handleFailure("pc");
         }
       };
 
@@ -185,6 +293,11 @@ export function useWebRTC(currentUserId: number | null) {
       const res = await callsApi.getIceServers();
       if (res.ice_servers.length > 0) {
         iceServersRef.current = res.ice_servers;
+        hasTurnRef.current = Boolean(res.has_turn ?? res.ice_servers.length > 1);
+        console.info("[WebRTC] Loaded ICE config", {
+          serverCount: res.ice_servers.length,
+          hasTurn: hasTurnRef.current,
+        });
         return res.ice_servers;
       }
     } catch {
@@ -405,6 +518,9 @@ export function useWebRTC(currentUserId: number | null) {
 
       if (event.type === "call.ice") {
         if (!curr || curr.callId !== event.data.call_id) return;
+        const candType = extractCandidateType(event.data.candidate?.candidate);
+        if (candType === "relay") relaySeenRef.current = true;
+        console.info("[WebRTC] Remote ICE candidate", { type: candType });
         const pc = pcRef.current;
         if (pc && remoteDescSetRef.current) {
           void pc.addIceCandidate(new RTCIceCandidate(event.data.candidate)).catch(() => {});
@@ -477,7 +593,8 @@ export function useWebRTC(currentUserId: number | null) {
   return {
     call,
     localStream,
-    remoteStream,
+    remoteAudioStream,
+    remoteVideoStream,
     startCall,
     acceptCall,
     rejectCall,

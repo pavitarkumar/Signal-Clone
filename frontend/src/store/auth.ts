@@ -12,6 +12,12 @@ import type { ProfileUpdatePayload, User } from "@/types/auth";
 export const PENDING_ID_KEY = "signal_clone_pending_identifier";
 export const PENDING_PROVIDER_KEY = "signal_clone_pending_provider";
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
 interface AuthState {
   user: User | null;
   token: string | null;
@@ -19,12 +25,15 @@ interface AuthState {
   hydrating: boolean;
   loading: boolean;
   error: string | null;
+  sessionError: string | null;
   pendingIdentifier: string;
   pendingOtpProvider: "mock" | "firebase";
   isNewUser: boolean;
   clearError: () => void;
   setPendingOtpSession: (id: string, provider: "mock" | "firebase") => void;
   hydrate: () => Promise<void>;
+  retryHydrate: () => Promise<void>;
+  handleUnauthorized: (notice?: string) => void;
   requestOtp: (identifier: string, recaptchaContainerId?: string) => Promise<string>;
   verifyOtp: (identifier: string, code: string) => Promise<{ isNewUser: boolean }>;
   loginDemo: (identifier: string) => Promise<{ isNewUser: boolean }>;
@@ -39,6 +48,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   hydrating: false,
   loading: false,
   error: null,
+  sessionError: null,
   pendingIdentifier:
     typeof window !== "undefined" ? window.sessionStorage.getItem(PENDING_ID_KEY) ?? "" : "",
   pendingOtpProvider:
@@ -63,25 +73,80 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ pendingIdentifier: id, pendingOtpProvider: provider });
   },
 
+  handleUnauthorized: (notice?: string) => {
+    setStoredToken(null);
+    set({
+      user: null,
+      token: null,
+      isNewUser: false,
+      hydrated: true,
+      hydrating: false,
+      sessionError: null,
+      error: notice ?? null,
+    });
+  },
+
   hydrate: async () => {
     if (get().hydrated || get().hydrating) return;
     const token = getStoredToken();
     if (!token) {
-      set({ user: null, token: null, hydrated: true, hydrating: false });
+      set({ user: null, token: null, sessionError: null, hydrated: true, hydrating: false });
       return;
     }
 
-    set({ hydrating: true, token });
-    try {
-      const user = await authApi.getMe();
-      const needsProfile = !user.display_name || user.display_name.trim() === "";
-      set({ user, token, isNewUser: needsProfile, hydrated: true, hydrating: false });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setStoredToken(null);
+    set({ hydrating: true, token, sessionError: null });
+    const retryDelays = [1500, 3000];
+
+    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+      try {
+        const user = await authApi.getMe();
+        const needsProfile = !user.display_name || user.display_name.trim() === "";
+        set({
+          user,
+          token,
+          isNewUser: needsProfile,
+          sessionError: null,
+          hydrated: true,
+          hydrating: false,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          setStoredToken(null);
+          set({
+            user: null,
+            token: null,
+            isNewUser: false,
+            sessionError: null,
+            hydrated: true,
+            hydrating: false,
+          });
+          return;
+        }
+        if (attempt < retryDelays.length) {
+          await sleep(retryDelays[attempt]);
+          continue;
+        }
+        // Network error or Render cold-start 5xx: preserve local token and allow retry instead of logging out
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Could not reach server (it may be waking up from sleep).";
+        set({
+          user: null,
+          token,
+          isNewUser: false,
+          sessionError: msg,
+          hydrated: true,
+          hydrating: false,
+        });
       }
-      set({ user: null, token: null, isNewUser: false, hydrated: true, hydrating: false });
     }
+  },
+
+  retryHydrate: async () => {
+    set({ hydrated: false, hydrating: false, sessionError: null });
+    await get().hydrate();
   },
 
   requestOtp: async (identifier: string, recaptchaContainerId = "recaptcha-container") => {
@@ -119,6 +184,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         user: res.user,
         token: res.access_token,
         isNewUser: res.is_new_user,
+        sessionError: null,
         hydrated: true,
         loading: false,
       });
@@ -142,6 +208,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         user: sessionRes.user,
         token: sessionRes.access_token,
         isNewUser: sessionRes.is_new_user,
+        sessionError: null,
         hydrated: true,
         loading: false,
       });
@@ -178,7 +245,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       clearFirebaseOtpSession();
       setStoredToken(null);
       get().setPendingOtpSession("", "mock");
-      set({ user: null, token: null, isNewUser: false, loading: false, hydrated: true });
+      set({
+        user: null,
+        token: null,
+        isNewUser: false,
+        sessionError: null,
+        loading: false,
+        hydrated: true,
+      });
     }
   },
 }));

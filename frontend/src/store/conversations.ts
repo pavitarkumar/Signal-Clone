@@ -1,7 +1,8 @@
 "use client";
 
 import { create } from "zustand";
-import { chatApi } from "@/lib/api";
+import { ApiError, chatApi } from "@/lib/api";
+import { useAuthStore } from "@/store/auth";
 import type {
   ConversationItemData,
   LastMessagePreview,
@@ -85,6 +86,11 @@ export const useConversationsStore = create<ConversationsState>((set, get) => ({
         loading: false,
       });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        useAuthStore
+          .getState()
+          .handleUnauthorized("Session expired or invalid. Please sign in again.");
+      }
       const msg = err instanceof Error ? err.message : "Failed to load conversations";
       set({ loading: false, error: msg });
     }

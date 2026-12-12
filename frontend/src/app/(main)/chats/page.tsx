@@ -11,6 +11,7 @@ import { ComingSoonView } from "@/components/layout/ComingSoonView";
 import { NavRail, type NavTab } from "@/components/layout/NavRail";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { SettingsView } from "@/components/settings/SettingsView";
+import { Button } from "@/components/ui/Button";
 import { showToast } from "@/components/ui/Toast";
 import { useSocket } from "@/hooks/useSocket";
 import { useWebRTC } from "@/hooks/useWebRTC";
@@ -24,7 +25,16 @@ import type { ContactItem, ConversationItemData } from "@/types/chat";
 
 export default function ChatsPage() {
   const router = useRouter();
-  const { user, token, hydrated, isNewUser, hydrate, logout } = useAuthStore();
+  const {
+    user,
+    token,
+    hydrated,
+    isNewUser,
+    sessionError,
+    hydrate,
+    retryHydrate,
+    logout,
+  } = useAuthStore();
   const {
     items: conversations,
     selectedId,
@@ -76,6 +86,7 @@ export default function ChatsPage() {
   useEffect(() => {
     if (!hydrated) return;
     if (!user) {
+      if (token && sessionError) return;
       router.replace("/login");
       return;
     }
@@ -85,7 +96,7 @@ export default function ChatsPage() {
     }
     void fetchConversations();
     void loadContacts();
-  }, [hydrated, user, isNewUser, router, fetchConversations, loadContacts]);
+  }, [hydrated, user, token, sessionError, isNewUser, router, fetchConversations, loadContacts]);
 
   useEffect(() => {
     setShowGroupInfo(false);
@@ -129,7 +140,44 @@ export default function ChatsPage() {
     router.replace("/login");
   }
 
-  if (!hydrated || !user || isNewUser) {
+  if (!hydrated) {
+    return (
+      <main className="h-screen flex items-center justify-center bg-bg-window">
+        <Loader2 className="h-7 w-7 animate-spin text-accent" aria-label="Loading workspace" />
+      </main>
+    );
+  }
+
+  if (!user && token && sessionError) {
+    return (
+      <main className="h-screen flex items-center justify-center bg-bg-window px-4">
+        <div className="max-w-sm w-full rounded-2xl border border-divider bg-bg-sidebar p-6 text-center space-y-4">
+          <WifiOff className="h-8 w-8 text-amber-500 mx-auto" />
+          <div className="space-y-1">
+            <h1 className="text-base font-semibold text-text-primary">Server is waking up</h1>
+            <p className="text-xs text-text-secondary">
+              {sessionError}
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2">
+            <Button pill onClick={() => void retryHydrate()} className="text-xs py-2 px-5">
+              Retry
+            </Button>
+            <Button
+              variant="secondary"
+              pill
+              onClick={() => void handleLogout()}
+              className="text-xs py-2 px-4"
+            >
+              Sign in again
+            </Button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (!user || isNewUser) {
     return (
       <main className="h-screen flex items-center justify-center bg-bg-window">
         <Loader2 className="h-7 w-7 animate-spin text-accent" aria-label="Loading workspace" />
@@ -174,7 +222,8 @@ export default function ChatsPage() {
       <CallOverlay
         call={webrtc.call}
         localStream={webrtc.localStream}
-        remoteStream={webrtc.remoteStream}
+        remoteAudioStream={webrtc.remoteAudioStream}
+        remoteVideoStream={webrtc.remoteVideoStream}
         onAccept={() => void webrtc.acceptCall()}
         onReject={() => webrtc.rejectCall()}
         onEnd={() => webrtc.endCall("ended")}
