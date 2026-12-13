@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { authApi } from "@/lib/api";
+import { consumePostLoginRedirect } from "@/lib/redirect";
 import { useAuthStore } from "@/store/auth";
 
 const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -87,7 +88,7 @@ export default function ProfilePage() {
         about: about.trim(),
         avatar_url: avatarUrl ?? "",
       });
-      router.push("/chats");
+      router.push(consumePostLoginRedirect("/chats"));
     } catch {
       // handled in store
     }

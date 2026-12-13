@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { showToast } from "@/components/ui/Toast";
 import { ApiError, authApi } from "@/lib/api";
 import { signalSocket } from "@/lib/socket";
@@ -12,11 +12,11 @@ import { useSettingsStore } from "@/store/settings";
 export function useSocket(token: string | null, userId: number | null) {
   const [socketStatus, setSocketStatus] = useState<
     "disconnected" | "connecting" | "connected"
-  >("disconnected");
+  >(() => signalSocket.getStatus());
 
   const selectedId = useConversationsStore((s) => s.selectedId);
-  const selectedBucket = useMessagesStore((s) =>
-    selectedId !== null ? s.byConv[selectedId] : undefined
+  const selectedHasMessages = useMessagesStore((s) =>
+    selectedId !== null ? (s.byConv[selectedId]?.items.length ?? 0) > 0 : false
   );
 
   useEffect(() => {
@@ -135,7 +135,10 @@ export function useSocket(token: string | null, userId: number | null) {
     });
 
     const pruneTimer = window.setInterval(() => {
-      useConversationsStore.getState().pruneExpiredTyping();
+      const store = useConversationsStore.getState();
+      if (Object.keys(store.typingByConv).length > 0) {
+        store.pruneExpiredTyping();
+      }
     }, 1000);
 
     signalSocket.connect(token);
@@ -148,41 +151,55 @@ export function useSocket(token: string | null, userId: number | null) {
     };
   }, [token, userId]);
 
+  const markVisibleMessagesRead = useCallback(() => {
+    if (
+      !token ||
+      !userId ||
+      selectedId === null ||
+      socketStatus !== "connected" ||
+      typeof document === "undefined" ||
+      document.visibilityState !== "visible"
+    ) {
+      return;
+    }
+    const conv = useConversationsStore
+      .getState()
+      .items.find((c) => c.id === selectedId);
+    if (conv && !conv.is_member) return;
+    const msgs = useMessagesStore.getState().byConv[selectedId]?.items ?? [];
+    const incomingIds = msgs
+      .filter((m) => m.id > 0 && m.sender_id !== userId)
+      .map((m) => m.id);
+
+    if (incomingIds.length === 0) return;
+    const latestIncoming = Math.max(...incomingIds);
+    if (useSettingsStore.getState().readReceipts) {
+      signalSocket.send("message.read", {
+        conversation_id: selectedId,
+        message_ids: incomingIds,
+        up_to_id: latestIncoming,
+      });
+    }
+    useConversationsStore.getState().clearUnread(selectedId);
+  }, [token, userId, selectedId, socketStatus]);
+
   // Mark messages read ONLY when that chat is open AND the browser tab is visible
   useEffect(() => {
     if (!token || !userId || selectedId === null || socketStatus !== "connected") return;
 
-    const markVisibleMessagesRead = () => {
-      if (document.visibilityState !== "visible") return;
-      const conv = useConversationsStore
-        .getState()
-        .items.find((c) => c.id === selectedId);
-      if (conv && !conv.is_member) return;
-      const msgs = useMessagesStore.getState().byConv[selectedId]?.items ?? [];
-      const incomingIds = msgs
-        .filter((m) => m.id > 0 && m.sender_id !== userId)
-        .map((m) => m.id);
-
-      if (incomingIds.length === 0) return;
-      const latestIncoming = Math.max(...incomingIds);
-      if (useSettingsStore.getState().readReceipts) {
-        signalSocket.send("message.read", {
-          conversation_id: selectedId,
-          message_ids: incomingIds,
-          up_to_id: latestIncoming,
-        });
-      }
-      useConversationsStore.getState().clearUnread(selectedId);
-    };
-
-    markVisibleMessagesRead();
     document.addEventListener("visibilitychange", markVisibleMessagesRead);
     window.addEventListener("focus", markVisibleMessagesRead);
     return () => {
       document.removeEventListener("visibilitychange", markVisibleMessagesRead);
       window.removeEventListener("focus", markVisibleMessagesRead);
     };
-  }, [token, userId, selectedId, socketStatus, selectedBucket?.items.length]);
+  }, [token, userId, selectedId, socketStatus, markVisibleMessagesRead]);
+
+  useEffect(() => {
+    if (selectedHasMessages) {
+      markVisibleMessagesRead();
+    }
+  }, [selectedHasMessages, markVisibleMessagesRead]);
 
   return socketStatus;
 }

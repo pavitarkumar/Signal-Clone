@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { showToast } from "@/components/ui/Toast";
 import { callsApi } from "@/lib/api";
 import { signalSocket } from "@/lib/socket";
+import { isTrackFrontCamera } from "@/lib/mediaDevices";
 import {
   GROUP_INITIAL_VIDEO_CONSTRAINTS,
   acquireCallMedia,
@@ -37,6 +38,20 @@ export interface GroupCallSessionView {
   muted: boolean;
   cameraOff: boolean;
   hasLocalVideo: boolean;
+  isFrontCamera: boolean;
+  reconnecting: boolean;
+}
+
+function dedupeParticipants(list: GroupCallParticipantData[]): GroupCallParticipantData[] {
+  const seen = new Set<number>();
+  const out: GroupCallParticipantData[] = [];
+  for (const p of list) {
+    if (!seen.has(p.user_id)) {
+      seen.add(p.user_id);
+      out.push(p);
+    }
+  }
+  return out;
 }
 
 export function useGroupCall(currentUserId: number | null, isExternalCallBusy: boolean) {
@@ -45,6 +60,7 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
   const [session, setSession] = useState<GroupCallSessionView | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [peerMedia, setPeerMedia] = useState<Record<number, PeerMediaState>>({});
+  const [spotlightUserId, setSpotlightUserId] = useState<number | null>(null);
 
   const sessionRef = useRef<GroupCallSessionView | null>(null);
   const incomingRingRef = useRef<GroupCallRingData | null>(null);
@@ -57,6 +73,9 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
   const remoteTrackKeysRef = useRef<Map<number, { audio: string; video: string }>>(new Map());
   const iceQueuesRef = useRef<Map<number, RTCIceCandidateInit[]>>(new Map());
   const remoteDescSetRef = useRef<Map<number, boolean>>(new Map());
+  const peerSpotlightsRef = useRef<Map<number, number | null>>(new Map());
+  const disconnectedPeersRef = useRef<Set<number>>(new Set());
+  const socketDisconnectedRef = useRef(false);
   const iceServersRef = useRef<IceServerConfig[]>([{ urls: ["stun:stun.l.google.com:19302"] }]);
   const durationTimerRef = useRef<number | null>(null);
   const ringTimerRef = useRef<number | null>(null);
@@ -99,6 +118,8 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
     remoteTrackKeysRef.current.delete(peerId);
     iceQueuesRef.current.delete(peerId);
     remoteDescSetRef.current.delete(peerId);
+    peerSpotlightsRef.current.delete(peerId);
+    disconnectedPeersRef.current.delete(peerId);
     setPeerMedia((prev) => {
       if (!(peerId in prev)) return prev;
       const next = { ...prev };
@@ -123,8 +144,26 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
     localStreamRef.current = null;
     setLocalStream(null);
     setPeerMedia({});
+    setSpotlightUserId(null);
+    peerSpotlightsRef.current.clear();
+    disconnectedPeersRef.current.clear();
     syncSession(null);
   }, [closePeer, syncSession]);
+
+  const reapplyQualityBudget = useCallback(async () => {
+    const curr = sessionRef.current;
+    if (!curr || !currentUserId) return;
+    const spotlighters = new Set<number>();
+    for (const [viewerId, targetId] of peerSpotlightsRef.current.entries()) {
+      if (targetId === currentUserId) spotlighters.add(viewerId);
+    }
+    await applyGroupVideoQualityBudget(
+      localStreamRef.current,
+      peersRef.current.entries(),
+      curr.participants.length,
+      spotlighters
+    );
+  }, [currentUserId]);
 
   const leaveCall = useCallback(() => {
     const curr = sessionRef.current;
@@ -249,9 +288,38 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
         });
       };
 
+      const refreshReconnecting = () => {
+        const curr = sessionRef.current;
+        if (!curr) return;
+        const anyReconnecting = socketDisconnectedRef.current || disconnectedPeersRef.current.size > 0;
+        if (curr.reconnecting !== anyReconnecting) {
+          syncSession({ ...curr, reconnecting: anyReconnecting });
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        const st = pc.iceConnectionState;
+        if (st === "disconnected" || st === "failed") {
+          disconnectedPeersRef.current.add(peerId);
+        } else if (st === "connected" || st === "completed") {
+          disconnectedPeersRef.current.delete(peerId);
+        }
+        refreshReconnecting();
+      };
+
+      pc.onconnectionstatechange = () => {
+        const st = pc.connectionState;
+        if (st === "disconnected" || st === "failed") {
+          disconnectedPeersRef.current.add(peerId);
+        } else if (st === "connected") {
+          disconnectedPeersRef.current.delete(peerId);
+        }
+        refreshReconnecting();
+      };
+
       return pc;
     },
-    [closePeer]
+    [closePeer, syncSession]
   );
 
   const prepareAndSend = useCallback(
@@ -350,6 +418,39 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
     });
   }, [syncSession]);
 
+  const replaceLocalStream = useCallback((nextStream: MediaStream) => {
+    localStreamRef.current = nextStream;
+    setLocalStream(nextStream);
+  }, []);
+
+  const setIsFrontCamera = useCallback(
+    (isFrontCamera: boolean) => {
+      if (sessionRef.current) {
+        syncSession({ ...sessionRef.current, isFrontCamera });
+      }
+    },
+    [syncSession]
+  );
+
+  const getPeerConnections = useCallback(
+    () => Array.from(peersRef.current.values()),
+    []
+  );
+
+  const selectSpotlight = useCallback((userId: number | null) => {
+    setSpotlightUserId((prev) => {
+      const next = prev === userId ? null : userId;
+      const curr = sessionRef.current;
+      if (curr) {
+        signalSocket.send("gcall.spotlight", {
+          call_id: curr.callId,
+          target_user_id: next,
+        });
+      }
+      return next;
+    });
+  }, []);
+
   const toggleCamera = useCallback(() => {
     const curr = sessionRef.current;
     const stream = localStreamRef.current;
@@ -425,17 +526,20 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
 
         const hasLocalVideo = stream.getVideoTracks().length > 0;
         const cameraOff = d.call_type === "audio" || !hasLocalVideo || fellBackVoice;
+        const uniqueParticipants = dedupeParticipants(d.participants);
         const nextSession: GroupCallSessionView = {
           callId: d.call_id,
           conversationId: d.conversation_id,
           groupTitle: d.group_title,
           callType: d.call_type,
-          participants: d.participants,
+          participants: uniqueParticipants,
           maxParticipants: d.max_participants,
           durationSeconds: 0,
           muted: false,
           cameraOff,
           hasLocalVideo,
+          isFrontCamera: isTrackFrontCamera(stream.getVideoTracks()[0], true),
+          reconnecting: socketDisconnectedRef.current,
         };
         syncSession(nextSession);
 
@@ -475,11 +579,7 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
               closePeer(peer.user_id);
             }
           }
-          await applyGroupVideoQualityBudget(
-            stream,
-            peersRef.current.values(),
-            d.participants.length
-          );
+          await reapplyQualityBudget();
         })();
         return;
       }
@@ -487,12 +587,8 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
       if (event.type === "gcall.peer_joined") {
         const curr = sessionRef.current;
         if (!curr || curr.callId !== event.data.call_id) return;
-        syncSession({ ...curr, participants: event.data.participants });
-        void applyGroupVideoQualityBudget(
-          localStreamRef.current,
-          peersRef.current.values(),
-          event.data.participants.length
-        );
+        syncSession({ ...curr, participants: dedupeParticipants(event.data.participants) });
+        void reapplyQualityBudget();
         return;
       }
 
@@ -516,11 +612,7 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
               to_user_id: d.from_user_id,
               sdp: answer,
             });
-            await applyGroupVideoQualityBudget(
-              localStreamRef.current,
-              peersRef.current.values(),
-              sessionRef.current?.participants.length ?? 2
-            );
+            await reapplyQualityBudget();
           } catch {
             closePeer(d.from_user_id);
           }
@@ -573,17 +665,28 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
         return;
       }
 
+      if (event.type === "gcall.spotlight") {
+        const d = event.data;
+        const curr = sessionRef.current;
+        if (!curr || curr.callId !== d.call_id) return;
+        peerSpotlightsRef.current.set(d.viewer_user_id, d.target_user_id);
+        void reapplyQualityBudget();
+        return;
+      }
+
       if (event.type === "gcall.peer_left") {
         const d = event.data;
         const curr = sessionRef.current;
         if (!curr || curr.callId !== d.call_id) return;
         closePeer(d.user_id);
-        syncSession({ ...curr, participants: d.participants });
-        void applyGroupVideoQualityBudget(
-          localStreamRef.current,
-          peersRef.current.values(),
-          d.participants.length
-        );
+        const deduped = dedupeParticipants(d.participants);
+        setSpotlightUserId((prev) => (prev === d.user_id ? null : prev));
+        syncSession({
+          ...curr,
+          participants: deduped,
+          reconnecting: socketDisconnectedRef.current || disconnectedPeersRef.current.size > 0,
+        });
+        void reapplyQualityBudget();
         return;
       }
 
@@ -609,6 +712,16 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
       }
     });
 
+    const unsubStatus = signalSocket.onStatusChange((st) => {
+      socketDisconnectedRef.current = st === "disconnected";
+      const curr = sessionRef.current;
+      if (!curr) return;
+      const reconnecting = socketDisconnectedRef.current || disconnectedPeersRef.current.size > 0;
+      if (curr.reconnecting !== reconnecting) {
+        syncSession({ ...curr, reconnecting });
+      }
+    });
+
     const onBeforeUnload = () => {
       if (sessionRef.current) {
         signalSocket.send("gcall.leave", {
@@ -623,6 +736,7 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("pagehide", onBeforeUnload);
     return () => {
+      unsubStatus();
       unsubReconnect();
       unsubEvents();
       if (ringTimerRef.current !== null) {
@@ -640,6 +754,7 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
     currentUserId,
     fetchActiveGroupCalls,
     flushIceQueue,
+    reapplyQualityBudget,
     syncIncomingRing,
     syncSession,
   ]);
@@ -650,11 +765,17 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
     session,
     localStream,
     peerMedia,
+    spotlightUserId,
+    selectSpotlight,
     startGroupCall,
     joinGroupCall,
     declineGroupRing,
     leaveCall,
     toggleMute,
     toggleCamera,
+    replaceLocalStream,
+    setIsFrontCamera,
+    getPeerConnections,
+    reapplyQualityBudget,
   };
 }

@@ -6,7 +6,16 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401 - register ORM metadata
-from app.api.routes import auth, calls, contacts, conversations, messages, uploads, users
+from app.api.routes import (
+    auth,
+    call_links,
+    calls,
+    contacts,
+    conversations,
+    messages,
+    uploads,
+    users,
+)
 from app.core.config import settings
 from app.core.openapi_docs import API_DESCRIPTION, API_TITLE, API_VERSION, OPENAPI_TAGS
 from app.db.base import Base
@@ -58,6 +67,7 @@ app.include_router(conversations.router)
 app.include_router(messages.router)
 app.include_router(uploads.router)
 app.include_router(calls.router)
+app.include_router(call_links.router)
 app.include_router(ws.router)
 app.mount("/uploads", StaticFiles(directory=str(settings.upload_path)), name="uploads")
 

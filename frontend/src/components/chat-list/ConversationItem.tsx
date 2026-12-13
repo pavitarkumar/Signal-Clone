@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { StatusTicks } from "@/components/chat/StatusTicks";
 import { formatConversationTime } from "@/lib/format";
@@ -12,7 +13,7 @@ interface ConversationItemProps {
   onSelect: (id: number) => void;
 }
 
-export function ConversationItem({
+export const ConversationItem = memo(function ConversationItem({
   conversation,
   currentUserId,
   selected,
@@ -91,4 +92,4 @@ export function ConversationItem({
       </div>
     </button>
   );
-}
+});

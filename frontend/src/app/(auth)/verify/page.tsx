@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { AuthCard, AuthLoadingScreen } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
-import { hasActiveFirebaseConfirmation } from "@/lib/firebase";
+import { hasActiveFirebaseConfirmation } from "@/lib/firebaseCore";
+import { consumePostLoginRedirect } from "@/lib/redirect";
 import { PENDING_RESEND_UNTIL_KEY, useAuthStore } from "@/store/auth";
 
 const OTP_LENGTH = 6;
@@ -86,7 +87,7 @@ export default function VerifyPage() {
   useEffect(() => {
     if (!hydrated) return;
     if (user) {
-      router.replace(isNewUser ? "/profile" : "/chats");
+      router.replace(isNewUser ? "/profile" : consumePostLoginRedirect("/chats"));
       return;
     }
     if (!pendingIdentifier) {
@@ -110,7 +111,7 @@ export default function VerifyPage() {
       setResentNotice(null);
       try {
         const res = await verifyOtp(pendingIdentifier, code);
-        router.push(res.isNewUser ? "/profile" : "/chats");
+        router.push(res.isNewUser ? "/profile" : consumePostLoginRedirect("/chats"));
       } catch {
         // Error displayed from store
       } finally {

@@ -56,10 +56,14 @@ GROUP_CALL_EVENT_TYPES = frozenset(
         "gcall.answer",
         "gcall.ice",
         "gcall.media",
+        "gcall.spotlight",
     }
 )
 
+from app.realtime.link_calls import LINK_CALL_EVENT_TYPES, link_call_coordinator
+
 group_call_coordinator.set_direct_busy_checker(call_coordinator.is_user_busy)
+link_call_coordinator.set_busy_checkers([call_coordinator.is_user_busy, group_call_coordinator.is_user_busy])
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -103,6 +107,10 @@ async def _handle_client_event(websocket: WebSocket, user: User, raw: dict) -> N
 
     if isinstance(event_type, str) and event_type in GROUP_CALL_EVENT_TYPES and isinstance(data, dict):
         await group_call_coordinator.handle_event(websocket, user, event_type, data, _open_db)
+        return
+
+    if isinstance(event_type, str) and event_type in LINK_CALL_EVENT_TYPES and isinstance(data, dict):
+        await link_call_coordinator.handle_event(websocket, user, event_type, data, _open_db)
         return
 
     conv_id = data.get("conversation_id") if isinstance(data, dict) else None
@@ -225,6 +233,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         remaining = manager.disconnect(user.id, websocket)
         await call_coordinator.handle_socket_disconnect(user.id, websocket, remaining, _open_db)
         await group_call_coordinator.handle_socket_disconnect(user.id, websocket, remaining, _open_db)
+        await link_call_coordinator.handle_socket_disconnect(user.id, websocket)
         if remaining == 0:
             now = utcnow()
             with _open_db(websocket) as db:

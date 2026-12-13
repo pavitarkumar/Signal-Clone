@@ -10,7 +10,9 @@ import {
   IS_FIREBASE_OTP_ENABLED,
   isPhoneLikeInput,
   normalizeIndianPhoneClient,
-} from "@/lib/firebase";
+} from "@/lib/firebaseCore";
+import { wakeupBackend } from "@/lib/api";
+import { consumePostLoginRedirect, savePostLoginRedirect } from "@/lib/redirect";
 import { useAuthStore } from "@/store/auth";
 
 const COUNTRY_CODES = [
@@ -48,12 +50,17 @@ export default function LoginPage() {
   const [demoLoading, setDemoLoading] = useState<string | null>(null);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const next = new URLSearchParams(window.location.search).get("next");
+      if (next) savePostLoginRedirect(next);
+    }
+    wakeupBackend();
     void hydrate();
   }, [hydrate]);
 
   useEffect(() => {
     if (!hydrated || !user) return;
-    router.replace(isNewUser ? "/profile" : "/chats");
+    router.replace(isNewUser ? "/profile" : consumePostLoginRedirect("/chats"));
   }, [hydrated, user, isNewUser, router]);
 
   function resolveIdentifier(raw: string): string {
@@ -117,7 +124,7 @@ export default function LoginPage() {
     setDemoLoading(demoId);
     try {
       const res = await loginDemo(demoId);
-      router.push(res.isNewUser ? "/profile" : "/chats");
+      router.push(res.isNewUser ? "/profile" : consumePostLoginRedirect("/chats"));
     } catch {
       setDemoLoading(null);
     }

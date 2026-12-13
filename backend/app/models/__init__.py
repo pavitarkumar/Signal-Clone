@@ -1,3 +1,4 @@
+from app.models.call_link import CallLink
 from app.models.contact import Contact
 from app.models.conversation import Conversation, ConversationMember
 from app.models.message import Attachment, Message, MessageReceipt, Reaction
@@ -13,4 +14,5 @@ __all__ = [
     "MessageReceipt",
     "Reaction",
     "Attachment",
+    "CallLink",
 ]

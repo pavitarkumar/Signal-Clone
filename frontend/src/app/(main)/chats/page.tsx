@@ -1,19 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Loader2, WifiOff } from "lucide-react";
-import { CallOverlay } from "@/components/calls/CallOverlay";
-import { GroupCallOverlay } from "@/components/calls/GroupCallOverlay";
-import { ContactsModal } from "@/components/chat-list/ContactsModal";
-import { NewGroupModal } from "@/components/group/NewGroupModal";
 import { ChatPane } from "@/components/layout/ChatPane";
-import { ComingSoonView } from "@/components/layout/ComingSoonView";
 import { NavRail, type NavTab } from "@/components/layout/NavRail";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { SettingsView } from "@/components/settings/SettingsView";
 import { Button } from "@/components/ui/Button";
-import { ShortcutsModal } from "@/components/ui/ShortcutsModal";
 import { showToast } from "@/components/ui/Toast";
 import { useGroupCall } from "@/hooks/useGroupCall";
 import { useShortcuts } from "@/hooks/useShortcuts";
@@ -32,47 +26,93 @@ import { useMessagesStore } from "@/store/messages";
 import { useSettingsStore } from "@/store/settings";
 import type { ContactItem, ConversationItemData, MessageData } from "@/types/chat";
 
+const CallOverlay = dynamic(
+  () => import("@/components/calls/CallOverlay").then((m) => m.CallOverlay),
+  { ssr: false }
+);
+const GroupCallOverlay = dynamic(
+  () => import("@/components/calls/GroupCallOverlay").then((m) => m.GroupCallOverlay),
+  { ssr: false }
+);
+const CallsTabView = dynamic(
+  () => import("@/components/calls/CallsTabView").then((m) => m.CallsTabView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="md:col-span-2 flex flex-1 items-center justify-center bg-bg-window">
+        <Loader2 className="h-6 w-6 animate-spin text-accent" aria-label="Loading calls" />
+      </div>
+    ),
+  }
+);
+const SettingsView = dynamic(
+  () => import("@/components/settings/SettingsView").then((m) => m.SettingsView),
+  { ssr: false }
+);
+const ComingSoonView = dynamic(
+  () => import("@/components/layout/ComingSoonView").then((m) => m.ComingSoonView),
+  { ssr: false }
+);
+const ContactsModal = dynamic(
+  () => import("@/components/chat-list/ContactsModal").then((m) => m.ContactsModal),
+  { ssr: false }
+);
+const NewGroupModal = dynamic(
+  () => import("@/components/group/NewGroupModal").then((m) => m.NewGroupModal),
+  { ssr: false }
+);
+const ShortcutsModal = dynamic(
+  () => import("@/components/ui/ShortcutsModal").then((m) => m.ShortcutsModal),
+  { ssr: false }
+);
+
 export default function ChatsPage() {
   const router = useRouter();
-  const {
-    user,
-    token,
-    hydrated,
-    isNewUser,
-    sessionError,
-    hydrate,
-    retryHydrate,
-    logout,
-  } = useAuthStore();
-  const {
-    items: conversations,
-    selectedId,
-    searchQuery,
-    unreadOnly,
-    loading: convLoading,
-    error: convError,
-    typingByConv,
-    groupVersion,
-    fetchConversations,
-    selectConversation,
-    setSearchQuery,
-    toggleUnreadOnly,
-    upsertConversation,
-    applyOptimisticPreview,
-    reset: resetConversations,
-  } = useConversationsStore();
-  const {
-    byConv,
-    loadInitial,
-    loadOlder,
-    sendMessageOptimistic,
-    retrySendMessage,
-    toggleReaction,
-    pruneExpiredMessages,
-    reset: resetMessages,
-  } = useMessagesStore();
+  const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
+  const hydrated = useAuthStore((s) => s.hydrated);
+  const isNewUser = useAuthStore((s) => s.isNewUser);
+  const sessionError = useAuthStore((s) => s.sessionError);
+  const hydrate = useAuthStore((s) => s.hydrate);
+  const retryHydrate = useAuthStore((s) => s.retryHydrate);
+  const logout = useAuthStore((s) => s.logout);
+
+  const conversations = useConversationsStore((s) => s.items);
+  const selectedId = useConversationsStore((s) => s.selectedId);
+  const searchQuery = useConversationsStore((s) => s.searchQuery);
+  const unreadOnly = useConversationsStore((s) => s.unreadOnly);
+  const convLoading = useConversationsStore((s) => s.loading);
+  const convError = useConversationsStore((s) => s.error);
+  const typingByConv = useConversationsStore((s) => s.typingByConv);
+  const groupVersion = useConversationsStore((s) => s.groupVersion);
+  const fetchConversations = useConversationsStore((s) => s.fetchConversations);
+  const selectConversation = useConversationsStore((s) => s.selectConversation);
+  const setSearchQuery = useConversationsStore((s) => s.setSearchQuery);
+  const toggleUnreadOnly = useConversationsStore((s) => s.toggleUnreadOnly);
+  const upsertConversation = useConversationsStore((s) => s.upsertConversation);
+  const applyOptimisticPreview = useConversationsStore((s) => s.applyOptimisticPreview);
+  const resetConversations = useConversationsStore((s) => s.reset);
+
+  const selectedBucket = useMessagesStore((s) =>
+    selectedId !== null ? s.byConv[selectedId] : undefined
+  );
+  const loadInitial = useMessagesStore((s) => s.loadInitial);
+  const loadOlder = useMessagesStore((s) => s.loadOlder);
+  const sendMessageOptimistic = useMessagesStore((s) => s.sendMessageOptimistic);
+  const retrySendMessage = useMessagesStore((s) => s.retrySendMessage);
+  const toggleReaction = useMessagesStore((s) => s.toggleReaction);
+  const pruneExpiredMessages = useMessagesStore((s) => s.pruneExpiredMessages);
+  const resetMessages = useMessagesStore((s) => s.reset);
 
   const [activeTab, setActiveTab] = useState<NavTab>("chats");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab === "calls" || tab === "stories" || tab === "settings") {
+      setActiveTab(tab);
+    }
+  }, []);
   const [contacts, setContacts] = useState<ContactItem[]>([]);
   const [contactsModalOpen, setContactsModalOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
@@ -210,6 +250,15 @@ export default function ChatsPage() {
     router.replace("/login");
   }
 
+  const selectedConversation = useMemo(
+    () => (selectedId !== null ? conversations.find((c) => c.id === selectedId) ?? null : null),
+    [conversations, selectedId]
+  );
+  const unreadChatsCount = useMemo(
+    () => conversations.reduce((acc, c) => (c.unread_count > 0 ? acc + 1 : acc), 0),
+    [conversations]
+  );
+
   if (!hydrated) {
     return (
       <main className="h-[100dvh] flex items-center justify-center bg-bg-window">
@@ -255,9 +304,6 @@ export default function ChatsPage() {
     );
   }
 
-  const selectedConversation =
-    selectedId !== null ? conversations.find((c) => c.id === selectedId) ?? null : null;
-  const unreadChatsCount = conversations.filter((c) => c.unread_count > 0).length;
   const isMobileChatOpen = activeTab === "chats" && selectedConversation !== null;
 
   return (
@@ -272,60 +318,79 @@ export default function ChatsPage() {
         </div>
       )}
 
-      <ContactsModal
-        open={contactsModalOpen}
-        onClose={() => setContactsModalOpen(false)}
-        onOpenNewGroup={() => setNewGroupOpen(true)}
-        onConversationOpened={openConversation}
-        onContactsChanged={() => void loadContacts()}
-      />
+      {contactsModalOpen && (
+        <ContactsModal
+          open={contactsModalOpen}
+          onClose={() => setContactsModalOpen(false)}
+          onOpenNewGroup={() => setNewGroupOpen(true)}
+          onConversationOpened={openConversation}
+          onContactsChanged={() => void loadContacts()}
+        />
+      )}
 
-      <NewGroupModal
-        open={newGroupOpen}
-        onClose={() => setNewGroupOpen(false)}
-        onCreated={(conv) => {
-          openConversation(conv);
-          showToast(`Created group "${conv.title}"`, "success");
-        }}
-      />
+      {newGroupOpen && (
+        <NewGroupModal
+          open={newGroupOpen}
+          onClose={() => setNewGroupOpen(false)}
+          onCreated={(conv) => {
+            openConversation(conv);
+            showToast(`Created group "${conv.title}"`, "success");
+          }}
+        />
+      )}
 
-      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {shortcutsOpen && (
+        <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      )}
 
-      <CallOverlay
-        call={webrtc.call}
-        localStream={webrtc.localStream}
-        remoteAudioStream={webrtc.remoteAudioStream}
-        remoteVideoStream={webrtc.remoteVideoStream}
-        onAccept={() => void webrtc.acceptCall()}
-        onReject={() => webrtc.rejectCall()}
-        onEnd={() => webrtc.endCall("ended")}
-        onToggleMute={() => webrtc.toggleMute()}
-        onToggleCamera={() => webrtc.toggleCamera()}
-      />
+      {webrtc.call !== null && (
+        <CallOverlay
+          call={webrtc.call}
+          localStream={webrtc.localStream}
+          remoteAudioStream={webrtc.remoteAudioStream}
+          remoteVideoStream={webrtc.remoteVideoStream}
+          onAccept={() => void webrtc.acceptCall()}
+          onReject={() => webrtc.rejectCall()}
+          onEnd={() => webrtc.endCall("ended")}
+          onToggleMute={() => webrtc.toggleMute()}
+          onToggleCamera={() => webrtc.toggleCamera()}
+          onReplaceLocalStream={webrtc.replaceLocalStream}
+          onFrontCameraChange={webrtc.setIsFrontCamera}
+          getPeerConnections={webrtc.getPeerConnections}
+        />
+      )}
 
-      <GroupCallOverlay
-        currentUserId={user.id}
-        incomingRing={groupCall.incomingRing}
-        session={groupCall.session}
-        localStream={groupCall.localStream}
-        peerMedia={groupCall.peerMedia}
-        onAcceptRing={() => {
-          if (groupCall.incomingRing) {
-            void groupCall.joinGroupCall(
-              groupCall.incomingRing.conversation_id,
-              groupCall.incomingRing.call_type
-            );
-          }
-        }}
-        onDeclineRing={() => {
-          if (groupCall.incomingRing) {
-            groupCall.declineGroupRing(groupCall.incomingRing.conversation_id);
-          }
-        }}
-        onLeave={() => groupCall.leaveCall()}
-        onToggleMute={() => groupCall.toggleMute()}
-        onToggleCamera={() => groupCall.toggleCamera()}
-      />
+      {(groupCall.session !== null || groupCall.incomingRing !== null) && (
+        <GroupCallOverlay
+          currentUserId={user.id}
+          incomingRing={groupCall.incomingRing}
+          session={groupCall.session}
+          localStream={groupCall.localStream}
+          peerMedia={groupCall.peerMedia}
+          spotlightUserId={groupCall.spotlightUserId}
+          onSelectSpotlight={groupCall.selectSpotlight}
+          onAcceptRing={() => {
+            if (groupCall.incomingRing) {
+              void groupCall.joinGroupCall(
+                groupCall.incomingRing.conversation_id,
+                groupCall.incomingRing.call_type
+              );
+            }
+          }}
+          onDeclineRing={() => {
+            if (groupCall.incomingRing) {
+              groupCall.declineGroupRing(groupCall.incomingRing.conversation_id);
+            }
+          }}
+          onLeave={() => groupCall.leaveCall()}
+          onToggleMute={() => groupCall.toggleMute()}
+          onToggleCamera={() => groupCall.toggleCamera()}
+          onReplaceLocalStream={groupCall.replaceLocalStream}
+          onFrontCameraChange={groupCall.setIsFrontCamera}
+          getPeerConnections={groupCall.getPeerConnections}
+          onAfterCameraSwitch={groupCall.reapplyQualityBudget}
+        />
+      )}
 
       <div
         style={gridStyle}
@@ -402,7 +467,7 @@ export default function ChatsPage() {
               <ChatPane
                 conversation={selectedConversation}
                 currentUserId={user.id}
-                bucket={selectedConversation ? byConv[selectedConversation.id] : undefined}
+                bucket={selectedBucket}
                 typingUsers={
                   selectedConversation ? typingByConv[selectedConversation.id] ?? [] : []
                 }
@@ -512,6 +577,8 @@ export default function ChatsPage() {
             onLogout={handleLogout}
             onBackToChats={() => setActiveTab("chats")}
           />
+        ) : activeTab === "calls" ? (
+          <CallsTabView currentUserId={user.id} onBackToChats={() => setActiveTab("chats")} />
         ) : (
           <ComingSoonView section={activeTab} onBackToChats={() => setActiveTab("chats")} />
         )}

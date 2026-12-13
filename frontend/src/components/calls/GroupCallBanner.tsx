@@ -5,15 +5,22 @@ import type { GroupCallStateData } from "@/types/chat";
 
 interface GroupCallBannerProps {
   callState: GroupCallStateData;
+  currentUserId: number;
   isBusy: boolean;
   onJoin: () => void;
 }
 
-export function GroupCallBanner({ callState, isBusy, onJoin }: GroupCallBannerProps) {
+export function GroupCallBanner({
+  callState,
+  currentUserId,
+  isBusy,
+  onJoin,
+}: GroupCallBannerProps) {
   if (!callState.active) return null;
 
   const isVideo = callState.call_type === "video";
   const countText = `${callState.participant_count}/${callState.max_participants} in call`;
+  const alreadyJoinedElsewhere = callState.participants.some((p) => p.user_id === currentUserId);
 
   return (
     <div
@@ -35,7 +42,15 @@ export function GroupCallBanner({ callState, isBusy, onJoin }: GroupCallBannerPr
         </div>
       </div>
 
-      {callState.is_full ? (
+      {alreadyJoinedElsewhere ? (
+        <button
+          type="button"
+          disabled
+          className="min-h-[44px] md:min-h-0 md:h-8 px-3.5 rounded-full bg-bg-sidebar border border-divider text-xs font-semibold text-text-secondary opacity-85 cursor-not-allowed shrink-0"
+        >
+          In call elsewhere
+        </button>
+      ) : callState.is_full ? (
         <button
           type="button"
           disabled

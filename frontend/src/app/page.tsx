@@ -6,6 +6,8 @@ import { ArrowRight } from "lucide-react";
 import { AuthCard, AuthLoadingScreen } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { RelayLogo } from "@/components/ui/RelayLogo";
+import { consumePostLoginRedirect, savePostLoginRedirect } from "@/lib/redirect";
+import { wakeupBackend } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
 
 const DEMO_ACCOUNTS = [
@@ -20,12 +22,17 @@ export default function WelcomePage() {
   const [activeDemo, setActiveDemo] = useState<string | null>(null);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const next = new URLSearchParams(window.location.search).get("next");
+      if (next) savePostLoginRedirect(next);
+    }
+    wakeupBackend();
     void hydrate();
   }, [hydrate]);
 
   useEffect(() => {
     if (!hydrated || !user) return;
-    router.replace(isNewUser ? "/profile" : "/chats");
+    router.replace(isNewUser ? "/profile" : consumePostLoginRedirect("/chats"));
   }, [hydrated, user, isNewUser, router]);
 
   async function handleDemo(identifier: string) {
@@ -33,7 +40,7 @@ export default function WelcomePage() {
     setActiveDemo(identifier);
     try {
       const res = await loginDemo(identifier);
-      router.push(res.isNewUser ? "/profile" : "/chats");
+      router.push(res.isNewUser ? "/profile" : consumePostLoginRedirect("/chats"));
     } catch {
       setActiveDemo(null);
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { LogOut, Moon, MoreHorizontal, MoreVertical, Pencil, RefreshCw, Search, Settings, SquarePen, Sun, Users } from "lucide-react";
 import { ConversationItem } from "@/components/chat-list/ConversationItem";
 import { SearchBar } from "@/components/chat-list/SearchBar";
@@ -57,22 +57,24 @@ export function Sidebar({
   const toggleTheme = useSettingsStore((s) => s.toggleTheme);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filtered = conversations.filter((conv) => {
-    if (unreadOnly && conv.unread_count === 0) return false;
-    if (!normalizedQuery) return true;
-    const titleMatch = conv.title.toLowerCase().includes(normalizedQuery);
-    const bodyMatch = (conv.last_message?.body ?? "").toLowerCase().includes(normalizedQuery);
-    return titleMatch || bodyMatch;
-  });
+  const filtered = useMemo(() => {
+    return conversations.filter((conv) => {
+      if (unreadOnly && conv.unread_count === 0) return false;
+      if (!normalizedQuery) return true;
+      const titleMatch = conv.title.toLowerCase().includes(normalizedQuery);
+      const bodyMatch = (conv.last_message?.body ?? "").toLowerCase().includes(normalizedQuery);
+      return titleMatch || bodyMatch;
+    });
+  }, [conversations, unreadOnly, normalizedQuery]);
 
-  const matchingContacts =
-    normalizedQuery.length > 0 && !unreadOnly
-      ? contacts.filter((c) =>
-          [c.nickname, c.display_name, c.username, c.phone]
-            .filter(Boolean)
-            .some((v) => String(v).toLowerCase().includes(normalizedQuery))
-        )
-      : [];
+  const matchingContacts = useMemo(() => {
+    if (normalizedQuery.length === 0 || unreadOnly) return [];
+    return contacts.filter((c) =>
+      [c.nickname, c.display_name, c.username, c.phone]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(normalizedQuery))
+    );
+  }, [contacts, normalizedQuery, unreadOnly]);
 
   return (
     <section

@@ -16,6 +16,12 @@ import type {
   MessagesPageResponse,
   ReactionSummary,
 } from "@/types/chat";
+import type {
+  CallLinkCallType,
+  CallLinkCreated,
+  CallLinkItem,
+  CallLinkResolve,
+} from "@/types/callLink";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
   /\/+$/,
@@ -52,6 +58,19 @@ export function resolveMediaUrl(url: string | null | undefined): string | null {
     return url;
   }
   return `${API_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+let lastWakeupAt = 0;
+
+/** Fire-and-forget /health ping so Render free-tier instances start waking while the user signs in. */
+export function wakeupBackend(): void {
+  if (typeof window === "undefined") return;
+  const now = Date.now();
+  if (now - lastWakeupAt < 30_000) return;
+  lastWakeupAt = now;
+  void fetch(`${API_URL}/health`, { method: "GET", cache: "no-store" }).catch(() => {
+    // Non-fatal background warmup
+  });
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -237,5 +256,30 @@ export const callsApi = {
   },
   getActiveGroupCalls() {
     return apiFetch<{ active_calls: GroupCallStateData[] }>("/calls/group-active");
+  },
+};
+
+export const callLinksApi = {
+  create(payload: { name?: string | null; call_type?: CallLinkCallType }) {
+    return apiFetch<CallLinkCreated>("/call-links", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  listMine() {
+    return apiFetch<CallLinkItem[]>("/call-links");
+  },
+  resolve(token: string) {
+    return apiFetch<CallLinkResolve>(`/call-links/resolve/${encodeURIComponent(token)}`);
+  },
+  remove(linkId: number) {
+    return apiFetch<{ ok: boolean }>(`/call-links/${linkId}`, {
+      method: "DELETE",
+    });
+  },
+  removeParticipant(linkId: number, userId: number) {
+    return apiFetch<{ ok: boolean }>(`/call-links/${linkId}/participants/${userId}`, {
+      method: "DELETE",
+    });
   },
 };
