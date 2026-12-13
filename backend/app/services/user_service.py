@@ -61,6 +61,15 @@ def update_profile(db: Session, user: User, payload: UserProfileUpdate) -> User:
 
     if payload.avatar_url is not None:
         avatar_clean = payload.avatar_url.strip()
+        if avatar_clean:
+            if len(avatar_clean) > 512 or any(ch.isspace() for ch in avatar_clean):
+                raise AuthServiceError("Invalid avatar URL", 422)
+            if not (
+                avatar_clean.startswith("/uploads/")
+                or avatar_clean.startswith("https://")
+                or avatar_clean.startswith("http://")
+            ):
+                raise AuthServiceError("Avatar URL must use /uploads/ or http(s)://", 422)
         user.avatar_url = avatar_clean or None
 
     db.commit()

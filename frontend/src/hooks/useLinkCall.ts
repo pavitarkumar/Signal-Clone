@@ -45,9 +45,15 @@ export function useLinkCall(currentUserId: number | null) {
   const iceServersRef = useRef<IceServerConfig[]>([{ urls: "stun:stun.l.google.com:19302" }]);
   const seqRef = useRef(0);
 
-  useEffect(() => {
-    sessionRef.current = session;
-  }, [session]);
+  const syncSession = useCallback(
+    (updater: LinkCallState | null | ((prev: LinkCallState | null) => LinkCallState | null)) => {
+      const next =
+        typeof updater === "function" ? updater(sessionRef.current) : updater;
+      sessionRef.current = next;
+      setSession(next);
+    },
+    []
+  );
 
   useEffect(() => {
     localStreamRef.current = localStream;
@@ -77,7 +83,11 @@ export function useLinkCall(currentUserId: number | null) {
         break;
       }
     }
-    setSession((prev) => (prev ? { ...prev, reconnecting } : prev));
+    setSession((prev) => {
+      const next = prev ? { ...prev, reconnecting } : prev;
+      sessionRef.current = next;
+      return next;
+    });
   }, []);
 
   const rebalanceBitrates = useCallback(async () => {
@@ -252,12 +262,12 @@ export function useLinkCall(currentUserId: number | null) {
   useEffect(() => {
     if (!session) return;
     const timer = window.setInterval(() => {
-      setSession((prev) =>
+      syncSession((prev) =>
         prev ? { ...prev, durationSeconds: prev.durationSeconds + 1 } : prev
       );
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [Boolean(session?.linkId)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [Boolean(session?.linkId), syncSession]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const unsub = signalSocket.subscribe((event: WsServerEvent) => {
@@ -307,8 +317,7 @@ export function useLinkCall(currentUserId: number | null) {
           isFrontCamera: stream ? isTrackFrontCamera(stream.getVideoTracks()[0]) : true,
           reconnecting: false,
         };
-        sessionRef.current = nextSession;
-        setSession(nextSession);
+        syncSession(nextSession);
         setSpotlightUserId(null);
 
         for (const peerUid of d.existing_peers) {
@@ -322,7 +331,7 @@ export function useLinkCall(currentUserId: number | null) {
 
       if (event.type === "lcall.peer_joined" && event.data.link_id === active.linkId) {
         const p = event.data.participant;
-        setSession((prev) => {
+        syncSession((prev) => {
           if (!prev || prev.participants.some((m) => m.user_id === p.user_id)) return prev;
           seqRef.current += 1;
           return {
@@ -350,7 +359,7 @@ export function useLinkCall(currentUserId: number | null) {
         const uid = event.data.user_id;
         closePeer(uid);
         setSpotlightUserId((prev) => (prev === uid ? null : prev));
-        setSession((prev) =>
+        syncSession((prev) =>
           prev
             ? {
                 ...prev,
@@ -364,7 +373,7 @@ export function useLinkCall(currentUserId: number | null) {
 
       if (event.type === "lcall.media" && event.data.link_id === active.linkId) {
         const { user_id, muted, camera_off } = event.data;
-        setSession((prev) =>
+        syncSession((prev) =>
           prev
             ? {
                 ...prev,
@@ -538,7 +547,7 @@ export function useLinkCall(currentUserId: number | null) {
     stream.getAudioTracks().forEach((t) => {
       t.enabled = !nextMuted;
     });
-    setSession((prev) =>
+    syncSession((prev) =>
       prev
         ? {
             ...prev,
@@ -553,7 +562,7 @@ export function useLinkCall(currentUserId: number | null) {
       link_id: active.linkId,
       muted: nextMuted,
     });
-  }, [currentUserId]);
+  }, [currentUserId, syncSession]);
 
   const toggleCamera = useCallback(() => {
     const active = sessionRef.current;
@@ -563,7 +572,7 @@ export function useLinkCall(currentUserId: number | null) {
     stream.getVideoTracks().forEach((t) => {
       t.enabled = !nextOff;
     });
-    setSession((prev) =>
+    syncSession((prev) =>
       prev
         ? {
             ...prev,
@@ -578,7 +587,7 @@ export function useLinkCall(currentUserId: number | null) {
       link_id: active.linkId,
       camera_off: nextOff,
     });
-  }, [currentUserId]);
+  }, [currentUserId, syncSession]);
 
   const selectSpotlight = useCallback((userId: number | null) => {
     setSpotlightUserId((prev) => (prev === userId ? null : userId));
@@ -595,7 +604,7 @@ export function useLinkCall(currentUserId: number | null) {
   const replaceLocalStream = useCallback((nextStream: MediaStream) => {
     localStreamRef.current = nextStream;
     setLocalStream(nextStream);
-    setSession((prev) =>
+    syncSession((prev) =>
       prev
         ? {
             ...prev,
@@ -604,11 +613,11 @@ export function useLinkCall(currentUserId: number | null) {
           }
         : prev
     );
-  }, []);
+  }, [syncSession]);
 
   const setFrontCamera = useCallback((isFront: boolean) => {
-    setSession((prev) => (prev ? { ...prev, isFrontCamera: isFront } : prev));
-  }, []);
+    syncSession((prev) => (prev ? { ...prev, isFrontCamera: isFront } : prev));
+  }, [syncSession]);
 
   const getPeerConnections = useCallback(
     () => Array.from(peersRef.current.values()).map((entry) => entry.pc),

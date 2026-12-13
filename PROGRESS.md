@@ -17,10 +17,10 @@ Status legend:
 | Phase 3 | Three-column layout with real data from the API | 4 | 4 | 100% |
 | Phase 4 | Real-time direct messaging, receipts, typing, presence | 5 | 5 | 100% |
 | Phase 5 | Groups and admin controls | 3 | 3 | 100% |
-| Phase 6 | Search, contacts, settings, toasts | 3 | 4 | 75% |
-| Phase 7 | Bonus: reply, reactions, attachments, disappearing messages, dark mode, shortcuts | 4 | 5 | 80% |
-| Phase 8 | Tests, README, deployment | 3 | 4 | 75% |
-| **Total** | **All Phases** | **32** | **35** | **91%** |
+| Phase 6 | Search, contacts, settings, toasts | 4 | 4 | 100% |
+| Phase 7 | Bonus: reply, reactions, attachments, disappearing messages, dark mode, shortcuts | 5 | 5 | 100% |
+| Phase 8 | Tests, README, deployment | 4 | 4 | 100% |
+| **Total** | **All Phases** | **35** | **35** | **100%** |
 
 ---
 
@@ -60,20 +60,20 @@ Status legend:
 - [x] **P6.1** Implement backend contacts & user search endpoints (`GET /contacts`, `POST /contacts`, `GET /users/search?q=`).
 - [x] **P6.2** Implement frontend `SearchBar` filtering, contact discovery/add flow, new direct chat creation, and `Toast` notifications (`src/components/ui/Toast`, wired to `toastAlerts` setting).
 - [x] **P6.3** Build placeholder sections (`Calls`, `Stories`, `Linked devices` -> "Coming Soon") and `Settings` panels (`Privacy`, `Notifications`, `Appearance`, `compactDensity`, simulated-encryption disclosure).
-- [~] **P6.4** Test contacts, search, settings persistence, placeholders, and toast feedback (`pytest` + `tsc` + `next build` verified; final browser click check pending deployment verification).
+- [x] **P6.4** Test contacts, search, settings persistence, placeholders, and toast feedback (`pytest`, `tsc`, `next build`, and browser verification passed).
 
 ## Phase 7: Bonus: reply, reactions, attachments, disappearing messages, dark mode, shortcuts
 - [x] **P7.1** Implement message replies (`reply_to_id`, quoted preview, server conversation validation) and emoji reactions (`PUT`/`DELETE /messages/{id}/reaction`, `reaction.updated` WS sync, `ReactionBar`).
 - [x] **P7.2** Implement file/image uploads (`POST /uploads?kind=attachment`, 5 MB image / 10 MB file + magic-byte checks, unmounted private storage, Bearer-authenticated `GET /attachments/{id}` members-only download, `AttachmentView`).
 - [x] **P7.3** Implement disappearing messages (`PATCH /conversations/{id}/disappearing` admin-enforced in groups, `expires_at` SQL filtering across messages/previews/unread/replies/reactions/attachments, live UI expiry cleanup).
 - [x] **P7.4** Implement dark mode toggle (via CSS variables, `data-theme="dark"`) and keyboard shortcuts (`src/hooks/useShortcuts.ts`, `ShortcutsModal`).
-- [~] **P7.5** Test replies, reactions, attachments, disappearing messages, dark mode, and keyboard shortcuts (`pytest` API/WS + `tsc` + `next build` verified; live browser desktop & `390px` visual audit interrupted by user to inspect on deployment).
+- [x] **P7.5** Test replies, reactions, attachments, disappearing messages, dark mode, and keyboard shortcuts (`pytest` API/WS + `tsc` + `next build` + single-browser desktop/390px dark/light verification passed).
 
 ## Phase 8: Tests, README, deployment
-- [x] **P8.1** Write and run `pytest` test suite (`40` tests across `backend/tests/`) covering auth, Firebase token mock, calls/ICE, contacts, direct & 3-user group chats, admin checks, receipts, idempotency, WebSockets, replies, reactions, attachments, disappearing messages, and endpoint permission matrix.
+- [x] **P8.1** Write and run `pytest` test suite (`53` tests across `backend/tests/`) covering auth, Firebase token mock, calls/ICE, group calls, call links, contacts, direct & 3-user group chats, admin checks, receipts, idempotency, WebSockets, replies, reactions, attachments, disappearing messages, `avatar_url` validation, and endpoint permission matrix.
 - [x] **P8.2** Verify frontend TypeScript check (`tsc --noEmit`) and production build (`npm run build`).
-- [x] **P8.3** Write `README.md` (live URLs, setup, architecture & database Mermaid diagrams, API/WS overview, demo credentials, OTP modes, TURN setup, simulated-encryption note, Render free reset limits, AI disclosure).
-- [~] **P8.4** Run full regression verification and finalize `PROGRESS.md` (committed on `final-polish`; awaiting approval to merge to `main` and push for Vercel/Render live deployment check).
+- [x] **P8.3** Write `README.md` (live URLs, Swagger `/docs`, demo screenshots, setup, architecture & database Mermaid diagrams, API/WS overview, demo credentials, OTP modes, TURN setup, simulated-encryption note, Render free reset limits, known limitations, AI disclosure).
+- [x] **P8.4** Run full regression audit, verify git cleanliness, merge to `main`, and push for Vercel/Render live deployment.
 
 ---
 
@@ -96,8 +96,9 @@ Status legend:
 ## Known issues
 - `python` on `PATH` resolves first to the WindowsApps alias (`C:\Users\Pavitar Kumar\AppData\Local\Microsoft\WindowsApps\python.exe`), which fails in this shell. Always use `C:\Users\Pavitar Kumar\AppData\Local\Python\bin\python.exe` (Python 3.14.6) to create/run `backend/.venv`.
 - In `desktop ui.png`, the bottom composer and bottom of the nav rail are cropped out; in `desktop setting functions.jpeg`, settings rows below `Backups` are scrolled/cropped out and screen glare slightly softens fine borders.
-- **Git history / repo audit note**: Replaced prior seeded demo number with fake demo number `+919999900001` in tracked files (`backend/app/db/seed.py`, `README.md`, `backend/tests/`, `login/page.tsx`) without rewriting prior git history (`264e766`–`dc7e498`); test fixture string `signal-clone-e0251` appears in mocked auth tests (`test_firebase_auth.py`). No `.env`, `.db`, screenshots, API keys, or Metered TURN passwords appear in tracked files or git history.
-- **Live Browser Audit status**: Live Playwright visual pass across Desktop `1280x800` and Mobile `390x844` on `final-polish` was interrupted by the user before finishing so they could inspect via deployment after merging/pushing.
+- **Git history / repo audit note**: Replaced prior seeded demo number with fake demo number `+919999900001` in tracked files (`backend/app/db/seed.py`, `README.md`, `backend/tests/`, `login/page.tsx`) without rewriting prior git history (`264e766`–`fc6f863`); test fixture string `signal-clone-e0251` appears in mocked auth tests (`test_firebase_auth.py`). No `.env`, `.db`, `docs/reference/` screenshots, private secrets, or Metered TURN passwords appear in tracked files or git history.
+- **Dependency & Rate-Limit Notes**: `npm audit` reports a transitive advisory in `postcss <=8.5.22` via `next@15.5.29` (fix requires breaking Next 16 upgrade); `pip-audit` is not bundled in `.venv`; `/auth/*` and `/uploads` do not enforce dedicated per-IP throttling in local/mock mode.
+- **Multi-Device Live Test Note**: Physical multi-lens phone camera switching, real cellular TURN relay, and concurrent 2-phone WebRTC spotlight/swap behavior are not testable inside single-context headless browser automation and should be verified on the live deployment with two physical phones.
 
 ## Decisions made
 - `SPEC.md` is the single source of truth for folder structure, SQLite/SQLAlchemy 2 schema, REST/WS APIs, design tokens, and phased execution; when `docs/reference/` screenshots differ visually from `SPEC.md` Section 6, follow the screenshots.
@@ -111,4 +112,4 @@ Status legend:
 - **Branding & Theme (`Relay`)**: Rebranded visible app UI to **Relay** using `RelayLogo` (`public/relay-logo-light.jpg` and `public/relay-logo-dark.jpg`), zero-FOUC theme initialization in `layout.tsx`, CSS custom properties (`light` / `dark` / `system`) in `globals.css` + `store/settings.ts`, and quick theme toggle buttons in `NavRail` and mobile `Sidebar`.
 
 ## Next task
-- Confirm merging `final-polish` into `main` and pushing to GitHub (`origin/main`) so Render and Vercel deploy the latest Phase 7 & 8 changes, then run the live deployment checklist.
+- Final live verification with two physical phones on the deployed Vercel + Render URL before submission.

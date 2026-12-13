@@ -57,7 +57,7 @@ export const VideoSurface = memo(function VideoSurface({
           muted
           aria-hidden="true"
           onLoadedMetadata={() => void bgRef.current?.play().catch(() => {})}
-          className={`pointer-events-none absolute inset-0 h-full w-full object-cover blur-2xl scale-110 opacity-40 ${mirrorCls}`}
+          className={`pointer-events-none absolute inset-0 h-full w-full object-cover blur-xl scale-110 opacity-40 ${mirrorCls}`}
         />
       )}
       <video

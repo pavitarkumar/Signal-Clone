@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutGrid,
   Link2,
@@ -121,6 +121,7 @@ function gridContainerClass(total: number, isSpotlightMode: boolean): string {
 }
 
 const ParticipantTile = memo(function ParticipantTile({
+  userId,
   label,
   avatarUrl,
   muted,
@@ -134,10 +135,11 @@ const ParticipantTile = memo(function ParticipantTile({
   spotlighted,
   blurredBackdrop,
   className,
-  onTap,
+  onTapUser,
   onBlockedAudio,
-  onRemove,
+  onRemoveUser,
 }: {
+  userId: number;
   label: string;
   avatarUrl: string | null;
   muted: boolean;
@@ -151,9 +153,9 @@ const ParticipantTile = memo(function ParticipantTile({
   spotlighted: boolean;
   blurredBackdrop: boolean;
   className: string;
-  onTap: () => void;
+  onTapUser: (userId: number) => void;
   onBlockedAudio: () => void;
-  onRemove?: () => void;
+  onRemoveUser?: (userId: number) => void;
 }) {
   const pointerDownRef = useRef<{ id: number; x: number; y: number; dragged: boolean } | null>(null);
   const showVideo = hasVideo && !cameraOff && videoStream !== null;
@@ -185,13 +187,13 @@ const ParticipantTile = memo(function ParticipantTile({
         const wasDragged = pointerDownRef.current?.dragged;
         pointerDownRef.current = null;
         if (wasDragged) return;
-        onTap();
+        onTapUser(userId);
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           e.stopPropagation();
-          onTap();
+          onTapUser(userId);
         }
       }}
       aria-label={spotlighted ? `Return ${label} to grid` : `Spotlight ${label}`}
@@ -238,13 +240,13 @@ const ParticipantTile = memo(function ParticipantTile({
         </span>
       )}
 
-      {onRemove && !isSelf && (
+      {onRemoveUser && !isSelf && (
         <button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
-            onRemove();
+            onRemoveUser(userId);
           }}
           aria-label={`Remove ${label} from call`}
           title={`Remove ${label}`}
@@ -337,27 +339,47 @@ export function GroupCallOverlay({
     afterVideoSwitch: onAfterCameraSwitch,
   });
 
+  const participants = session?.participants;
+  const sessionMuted = session?.muted ?? false;
+
   const audioSources = useMemo(() => {
-    if (!session) return [];
-    return session.participants.map((p) => ({
+    if (!participants) return [];
+    return participants.map((p) => ({
       userId: p.user_id,
       stream: p.user_id === currentUserId ? localStream : peerMedia[p.user_id]?.audioStream ?? null,
-      muted: p.user_id === currentUserId ? session.muted : p.muted,
+      muted: p.user_id === currentUserId ? sessionMuted : p.muted,
     }));
-  }, [session, currentUserId, localStream, peerMedia]);
+  }, [participants, sessionMuted, currentUserId, localStream, peerMedia]);
 
   const speaking = useAudioActivity(Boolean(session), audioSources);
 
   // Disambiguate colliding display names cleanly without mutating server names
   const nameCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    if (!session) return counts;
-    for (const p of session.participants) {
+    if (!participants) return counts;
+    for (const p of participants) {
       const key = p.display_name.trim().toLowerCase();
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     return counts;
-  }, [session]);
+  }, [participants]);
+
+  const showControls = controls.showControls;
+  const participantCount = participants?.length ?? 0;
+
+  const handleTileTap = useCallback(
+    (uid: number) => {
+      showControls();
+      if (participantCount > 1) {
+        onSelectSpotlight(uid);
+      }
+    },
+    [showControls, participantCount, onSelectSpotlight]
+  );
+
+  const handleBlockedAudio = useCallback(() => {
+    setAudioBlocked(true);
+  }, []);
 
   function participantLabel(p: GroupCallParticipantData): string {
     if (p.user_id === currentUserId) return `${p.display_name} (You)`;
@@ -554,6 +576,7 @@ export function GroupCallOverlay({
           return (
             <ParticipantTile
               key={part.user_id}
+              userId={part.user_id}
               label={participantLabel(part)}
               avatarUrl={part.avatar_url}
               muted={isSelf ? session.muted : part.muted}
@@ -565,25 +588,16 @@ export function GroupCallOverlay({
               hasVideo={isSelf ? session.hasLocalVideo : media?.hasVideo ?? false}
               audioStream={isSelf ? null : media?.audioStream ?? null}
               spotlighted={isSpotlightTarget}
-              blurredBackdrop={hasAnyVideo}
+              blurredBackdrop={isSpotlightTarget || session.participants.length <= 2}
               className={tilePlacementClass(
                 idx,
                 session.participants.length,
                 isSpotlightMode,
                 isSpotlightTarget
               )}
-              onTap={() => {
-                controls.showControls();
-                if (session.participants.length > 1) {
-                  onSelectSpotlight(part.user_id);
-                }
-              }}
-              onBlockedAudio={() => setAudioBlocked(true)}
-              onRemove={
-                !isSelf && onRemoveParticipant
-                  ? () => onRemoveParticipant(part.user_id)
-                  : undefined
-              }
+              onTapUser={handleTileTap}
+              onBlockedAudio={handleBlockedAudio}
+              onRemoveUser={!isSelf ? onRemoveParticipant : undefined}
             />
           );
         })}

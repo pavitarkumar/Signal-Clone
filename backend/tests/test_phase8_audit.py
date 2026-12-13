@@ -70,6 +70,12 @@ def test_every_protected_endpoint_requires_auth(tmp_path):
             ("DELETE", "/messages/1/reaction"),
             ("GET", "/attachments/1"),
             ("GET", "/calls/ice-servers"),
+            ("GET", "/calls/group-active"),
+            ("GET", "/call-links"),
+            ("POST", "/call-links"),
+            ("GET", "/call-links/resolve/invalid-token"),
+            ("DELETE", "/call-links/1"),
+            ("DELETE", "/call-links/1/participants/2"),
         ]
         for method, path in protected:
             resp = client.request(method, path)
@@ -164,3 +170,14 @@ def test_three_user_group_permissions_ws_and_restart_persistence(tmp_path):
             seed_database(db)
             conv_count = len(db.scalars(select(Conversation).where(Conversation.id == grp_id)).all())
             assert conv_count == 1
+
+
+def test_patch_me_rejects_unsafe_avatar_url(tmp_path):
+    with _setup(tmp_path) as (client, _TestSession, _engine):
+        maya_h, _ = _auth(client, "maya")
+        for bad in ("javascript:alert(1)", "data:text/html,<script>", "http://bad url with spaces"):
+            res = client.patch("/me", headers=maya_h, json={"avatar_url": bad})
+            assert res.status_code == 422, f"{bad} returned {res.status_code}"
+
+        ok = client.patch("/me", headers=maya_h, json={"avatar_url": "/uploads/avatar.png"})
+        assert ok.status_code == 200
