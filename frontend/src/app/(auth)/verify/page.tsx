@@ -3,8 +3,8 @@
 import { ClipboardEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Sparkles } from "lucide-react";
-import { AuthCard } from "@/components/auth/AuthCard";
+import { Sparkles } from "lucide-react";
+import { AuthCard, AuthLoadingScreen } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { hasActiveFirebaseConfirmation } from "@/lib/firebase";
 import { PENDING_RESEND_UNTIL_KEY, useAuthStore } from "@/store/auth";
@@ -232,11 +232,7 @@ export default function VerifyPage() {
   }
 
   if (!hydrated || user || !pendingIdentifier) {
-    return (
-      <main className="min-h-[100dvh] flex items-center justify-center bg-bg-window">
-        <Loader2 className="h-7 w-7 animate-spin text-accent" />
-      </main>
-    );
+    return <AuthLoadingScreen label="Connecting to Relay..." />;
   }
 
   const formattedTimer = `00:${String(countdown).padStart(2, "0")}`;
@@ -298,13 +294,17 @@ export default function VerifyPage() {
 
       <div className="mt-5 flex flex-col items-center gap-3 min-h-[40px]">
         {loading ? (
-          <div className="flex flex-col items-center gap-2">
-            <Loader2 className="h-6 w-6 animate-spin text-accent" />
-            {slowVerifyHint && (
-              <p className="text-xs text-text-secondary text-center">
-                Connecting to server and signing you in...
-              </p>
-            )}
+          <div className="flex flex-col items-center gap-[16px] py-2">
+            <span
+              role="status"
+              aria-label="Verifying code"
+              className="h-[48px] w-[48px] rounded-full border-4 border-accent/25 border-t-accent animate-spin"
+            />
+            <p className="text-[16px] text-text-secondary text-center">
+              {slowVerifyHint
+                ? "Connecting to server and signing you in..."
+                : "Signing in..."}
+            </p>
           </div>
         ) : (
           !isFirebasePhone && (

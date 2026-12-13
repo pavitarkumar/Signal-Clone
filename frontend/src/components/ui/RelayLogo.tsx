@@ -9,9 +9,9 @@ const SIZE_CLASSES: Record<NonNullable<RelayLogoProps["size"]>, string> = {
   xs: "h-6 w-6 rounded-lg",
   sm: "h-8 w-8 rounded-xl",
   md: "h-11 w-11 rounded-2xl",
-  lg: "h-14 w-14 rounded-2xl",
+  lg: "h-[56px] w-[56px] rounded-2xl",
   xl: "h-20 w-20 rounded-3xl",
-  "2xl": "h-24 w-24 rounded-3xl",
+  "2xl": "h-[96px] w-[96px] rounded-3xl",
 };
 
 export function RelayLogo({ size = "md", className = "" }: RelayLogoProps) {
