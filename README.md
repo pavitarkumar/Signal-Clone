@@ -10,7 +10,7 @@
 
 A full-stack real-time messaging and WebRTC calling web application inspired by Signal Desktop and Signal Mobile, built with Next.js (App Router, TypeScript, Tailwind CSS, Zustand), FastAPI, SQLAlchemy 2, SQLite, and native WebSockets.
 
-> **Student assignment demo inspired by Signal. Not affiliated with Signal. Do not enter sensitive information.**
+> **Student assignment demo inspired by Signal. Not affiliated with Signal.**
 >
 > End-to-end Signal Protocol encryption is **simulated** for this assignment: messages are stored in the backend SQLite database so server-backed cursor pagination, unread counts, delivery receipts, disappearing message filtering, and search work directly.
 
