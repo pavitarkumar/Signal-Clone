@@ -297,7 +297,3 @@ npm run build
    - Render Free sleeps after ~15 minutes of inactivity (~30–50s cold start; the login screen sends a non-blocking background `/health` wakeup ping) and uses an **ephemeral filesystem**. Every sleep restart or redeploy wipes `signal_clone.db`, `uploads/`, and `uploads_attachments/`, resetting data back to seeded accounts.
 
 ---
-
-## AI Tool Usage
-
-An AI coding assistant was used as a pair-programming tool during this assignment to help scaffold components, draft backend services/tests, refine mobile/dark-mode layouts, and organize documentation. Every change, API/WebSocket handler, security rule, and test case was reviewed and verified locally against `pytest`, `tsc --noEmit`, `npm run build`, and browser walkthroughs (with two-phone cellular/hardware behavior left for manual device testing on the live deployment).
