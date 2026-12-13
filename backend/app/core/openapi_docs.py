@@ -31,15 +31,15 @@ OpenAPI/Swagger does not list WebSocket routes in the endpoint table below, so t
 - **Typing:** `typing.start`, `typing.stop` (`{conversation_id}`)
 - **Receipts:** `message.delivered` (`{conversation_id, message_ids}`), `message.read` (`{conversation_id, message_ids?, up_to_id?}`)
 - **1-to-1 Calls (WebRTC signaling):** `call.invite`, `call.accept`, `call.reject`, `call.offer`, `call.answer`, `call.ice`, `call.end`, `call.busy`
-- **Group Calls (WebRTC mesh, max 5):** `gcall.start`, `gcall.join`, `gcall.leave`, `gcall.decline`, `gcall.offer`, `gcall.answer`, `gcall.ice`, `gcall.media`, `gcall.spotlight`
-- **Call Links (WebRTC mesh, max 5):** `lcall.join`, `lcall.leave`, `lcall.offer`, `lcall.answer`, `lcall.ice`, `lcall.media`, `lcall.spotlight`, `lcall.kick`
+- **Group Calls (WebRTC mesh, max 5):** `gcall.start`, `gcall.join`, `gcall.leave`, `gcall.decline`, `gcall.offer`, `gcall.answer`, `gcall.ice`, `gcall.media`
+- **Call Links (WebRTC mesh, max 5):** `lcall.join`, `lcall.leave`, `lcall.offer`, `lcall.answer`, `lcall.ice`, `lcall.media`, `lcall.kick`
 
 #### Server → Client Events
 - **Auth:** `auth.ok`, `auth.error`
 - **Messaging & Groups:** `message.new`, `message.status`, `reaction.updated`, `typing`, `presence`, `conversation.updated`, `group.updated`
 - **1-to-1 Calls:** `call.invite`, `call.accept`, `call.reject`, `call.offer`, `call.answer`, `call.ice`, `call.end`, `call.busy`, `call.error`
-- **Group Calls:** `gcall.state`, `gcall.ring`, `gcall.joined`, `gcall.peer_joined`, `gcall.peer_left`, `gcall.media`, `gcall.spotlight`, `gcall.removed`, `gcall.offer`, `gcall.answer`, `gcall.ice`, `gcall.error`
-- **Call Links:** `lcall.joined`, `lcall.peer_joined`, `lcall.peer_left`, `lcall.media`, `lcall.spotlight`, `lcall.removed`, `lcall.ended`, `lcall.offer`, `lcall.answer`, `lcall.ice`, `lcall.error`
+- **Group Calls:** `gcall.state`, `gcall.ring`, `gcall.joined`, `gcall.peer_joined`, `gcall.peer_left`, `gcall.media`, `gcall.removed`, `gcall.offer`, `gcall.answer`, `gcall.ice`, `gcall.error`
+- **Call Links:** `lcall.joined`, `lcall.peer_joined`, `lcall.peer_left`, `lcall.media`, `lcall.removed`, `lcall.ended`, `lcall.offer`, `lcall.answer`, `lcall.ice`, `lcall.error`
 """.strip()
 
 OPENAPI_TAGS = [

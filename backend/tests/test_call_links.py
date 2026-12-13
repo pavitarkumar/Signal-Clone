@@ -441,3 +441,103 @@ def test_call_link_blocks_second_call_and_cleans_up_on_disconnect(tmp_path: Path
         app.dependency_overrides.clear()
         call_coordinator.clear_all()
         engine.dispose()
+
+
+def test_call_link_spotlight_not_shared_across_participants(tmp_path: Path) -> None:
+    import asyncio
+    from app.realtime.group_calls import group_call_coordinator
+    from app.realtime.link_calls import link_call_coordinator
+    from app.realtime.ws import GROUP_CALL_EVENT_TYPES
+    from app.models.user import User
+
+    client, SessionLocal, engine = _make_client(tmp_path)
+    sockets = []
+    try:
+        ben_tok, ben = _login(client, "ben")
+        mia_tok, mia = _login(client, "mia")
+
+        create_res = client.post(
+            "/call-links",
+            headers={"Authorization": f"Bearer {ben_tok}"},
+            json={"name": "Local UI Spotlight Test", "call_type": "video"},
+        )
+        assert create_res.status_code == 201, create_res.text
+        raw_token = create_res.json()["token"]
+
+        # Verify over real TestClient WS that lcall.joined carries no shared spotlight_user_id
+        c_ben, ws_ben = _auth_ws(client, ben_tok)
+        sockets.append((c_ben, ws_ben))
+        ws_ben.send_json({"type": "lcall.join", "data": {"token": raw_token}})
+        ben_joined = _recv_until(ws_ben, {"lcall.joined"})
+        assert "spotlight_user_id" not in ben_joined["data"]
+        c_ben.__exit__(None, None, None)
+        sockets.clear()
+
+        # Verify coordinator dispatch ignores spotlight events with bounded async timeout
+        assert "gcall.spotlight" not in GROUP_CALL_EVENT_TYPES
+
+        class _DummyWS:
+            def __init__(self) -> None:
+                self.events: list[dict[str, Any]] = []
+
+            async def send_json(self, data: dict[str, Any]) -> None:
+                self.events.append(data)
+
+        from contextlib import contextmanager
+
+        @contextmanager
+        def _open_db(_ws):
+            db = SessionLocal()
+            try:
+                yield db
+            finally:
+                db.close()
+
+        async def _verify_local_spotlight() -> None:
+            with SessionLocal() as db:
+                ben_user = db.get(User, ben["id"])
+                mia_user = db.get(User, mia["id"])
+                assert ben_user is not None and mia_user is not None
+
+            ws_b, ws_m = _DummyWS(), _DummyWS()
+            await link_call_coordinator.handle_event(
+                ws_b, ben_user, "lcall.join", {"token": raw_token}, _open_db
+            )
+            await link_call_coordinator.handle_event(
+                ws_m, mia_user, "lcall.join", {"token": raw_token}, _open_db
+            )
+            link_id = ws_b.events[0]["data"]["link_id"]
+
+            await link_call_coordinator.handle_event(
+                ws_b, ben_user, "lcall.spotlight", {"link_id": link_id, "target_user_id": mia["id"]}, _open_db
+            )
+            await group_call_coordinator.handle_event(
+                ws_b, ben_user, "gcall.spotlight", {"call_id": "x", "target_user_id": mia["id"]}, _open_db
+            )
+            await link_call_coordinator.handle_event(
+                ws_b, ben_user, "lcall.media", {"link_id": link_id, "muted": True}, _open_db
+            )
+
+            assert not any("spotlight" in e.get("type", "") for e in ws_m.events)
+            assert any(
+                e["type"] == "lcall.media" and e["data"]["user_id"] == ben["id"] and e["data"]["muted"] is True
+                for e in ws_m.events
+            )
+
+            await link_call_coordinator.handle_event(
+                ws_b, ben_user, "lcall.leave", {"link_id": link_id}, _open_db
+            )
+            await link_call_coordinator.handle_event(
+                ws_m, mia_user, "lcall.leave", {"link_id": link_id}, _open_db
+            )
+
+        asyncio.run(asyncio.wait_for(_verify_local_spotlight(), timeout=5.0))
+    finally:
+        for ctx, _ws in sockets:
+            try:
+                ctx.__exit__(None, None, None)
+            except Exception:
+                pass
+        app.dependency_overrides.clear()
+        call_coordinator.clear_all()
+        engine.dispose()

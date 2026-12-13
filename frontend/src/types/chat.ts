@@ -358,15 +358,6 @@ export type WsServerEvent =
       };
     }
   | {
-      type: "gcall.spotlight";
-      data: {
-        call_id: string;
-        conversation_id: number;
-        viewer_user_id: number;
-        target_user_id: number | null;
-      };
-    }
-  | {
       type: "gcall.removed";
       data: {
         call_id: string;
@@ -432,7 +423,6 @@ export type WsServerEvent =
           is_creator: boolean;
         }>;
         existing_peers: number[];
-        spotlight_user_id: number | null;
       };
     }
   | {
@@ -464,13 +454,6 @@ export type WsServerEvent =
         user_id: number;
         muted: boolean;
         camera_off: boolean;
-      };
-    }
-  | {
-      type: "lcall.spotlight";
-      data: {
-        link_id: number;
-        target_user_id: number | null;
       };
     }
   | {

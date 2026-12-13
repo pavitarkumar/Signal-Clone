@@ -81,9 +81,9 @@ function tilePlacementClass(
 ): string {
   if (isSpotlightMode) {
     if (isSpotlightTarget) {
-      return "absolute inset-0 bottom-[7.5rem] sm:bottom-[9.5rem] landscape:bottom-[5.75rem] z-0";
+      return "fixed inset-0 h-[100dvh] w-full z-0 !rounded-none !border-0 pointer-events-auto";
     }
-    return "relative z-10 w-24 h-28 sm:w-28 sm:h-36 landscape:w-28 landscape:h-20 shrink-0 shadow-xl";
+    return "relative z-20 w-24 h-28 sm:w-28 sm:h-36 landscape:w-28 landscape:h-20 shrink-0 shadow-xl pointer-events-auto";
   }
 
   if (total === 3) {
@@ -103,7 +103,7 @@ function tilePlacementClass(
 
 function gridContainerClass(total: number, isSpotlightMode: boolean): string {
   if (isSpotlightMode) {
-    return "relative flex-1 min-h-0 flex items-end gap-2.5 overflow-x-auto px-1 pb-1";
+    return "absolute inset-0 z-10 flex items-end gap-2.5 overflow-x-auto touch-pan-x pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-5 sm:pb-24 landscape:pb-[calc(4.75rem+env(safe-area-inset-bottom))] pointer-events-none";
   }
   if (total <= 1) {
     return "flex-1 min-h-0 grid grid-cols-1 grid-rows-1 max-w-2xl mx-auto w-full gap-2.5";
@@ -155,14 +155,36 @@ const ParticipantTile = memo(function ParticipantTile({
   onBlockedAudio: () => void;
   onRemove?: () => void;
 }) {
+  const pointerDownRef = useRef<{ id: number; x: number; y: number; dragged: boolean } | null>(null);
   const showVideo = hasVideo && !cameraOff && videoStream !== null;
 
   return (
     <div
       role="button"
       tabIndex={0}
+      onPointerDown={(e) => {
+        pointerDownRef.current = {
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          dragged: false,
+        };
+      }}
+      onPointerMove={(e) => {
+        const down = pointerDownRef.current;
+        if (!down || down.id !== e.pointerId) return;
+        if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
+          down.dragged = true;
+        }
+      }}
+      onPointerCancel={() => {
+        pointerDownRef.current = null;
+      }}
       onClick={(e) => {
         e.stopPropagation();
+        const wasDragged = pointerDownRef.current?.dragged;
+        pointerDownRef.current = null;
+        if (wasDragged) return;
         onTap();
       }}
       onKeyDown={(e) => {
@@ -174,9 +196,13 @@ const ParticipantTile = memo(function ParticipantTile({
       }}
       aria-label={spotlighted ? `Return ${label} to grid` : `Spotlight ${label}`}
       className={`relative rounded-2xl overflow-hidden bg-[#13161f] flex flex-col items-center justify-center cursor-pointer transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-        speaking
-          ? "border-2 border-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.45)]"
-          : "border border-white/12"
+        spotlighted
+          ? speaking
+            ? "ring-2 ring-inset ring-emerald-400"
+            : ""
+          : speaking
+            ? "border-2 border-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.45)]"
+            : "border border-white/12"
       } ${className}`}
     >
       {!isSelf && <RemoteAudioSink stream={audioStream} onBlocked={onBlockedAudio} />}
@@ -200,13 +226,13 @@ const ParticipantTile = memo(function ParticipantTile({
             name={label}
             src={avatarUrl}
             size="lg"
-            className="!h-14 !w-14 sm:!h-20 sm:!w-20 !text-lg ring-2 ring-white/15"
+            className={`${spotlighted ? "!h-24 !w-24 sm:!h-28 sm:!w-28 !text-2xl" : "!h-14 !w-14 sm:!h-20 sm:!w-20 !text-lg"} ring-2 ring-white/15`}
           />
         </div>
       )}
 
       {spotlighted && (
-        <span className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 rounded-full bg-black/55 backdrop-blur-sm px-2.5 py-1 text-[11px] font-medium text-white/90 border border-white/10">
+        <span className="absolute top-[calc(4.25rem+env(safe-area-inset-top))] sm:top-[4.75rem] left-[max(0.75rem,env(safe-area-inset-left))] sm:left-5 z-20 inline-flex items-center gap-1 rounded-full bg-black/60 backdrop-blur-sm px-3 py-1 text-[11px] font-medium text-white/95 border border-white/15 pointer-events-none">
           <LayoutGrid className="h-3 w-3" />
           <span>Tap for grid</span>
         </span>
@@ -215,19 +241,30 @@ const ParticipantTile = memo(function ParticipantTile({
       {onRemove && !isSelf && (
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             onRemove();
           }}
           aria-label={`Remove ${label} from call`}
           title={`Remove ${label}`}
-          className="absolute top-2.5 right-2.5 z-30 h-9 w-9 sm:h-8 sm:w-8 rounded-full bg-red-600/85 hover:bg-red-500 text-white flex items-center justify-center shadow-md border border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className={`absolute z-30 h-9 w-9 sm:h-8 sm:w-8 rounded-full bg-red-600/85 hover:bg-red-500 text-white flex items-center justify-center shadow-md border border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+            spotlighted
+              ? "top-[calc(4.25rem+env(safe-area-inset-top))] sm:top-[4.75rem] right-[max(0.75rem,env(safe-area-inset-right))] sm:right-5"
+              : "top-2.5 right-2.5"
+          }`}
         >
           <UserMinus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
         </button>
       )}
 
-      <div className="absolute inset-x-0 bottom-0 z-20 px-2.5 py-1.5 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-center justify-between gap-1.5">
+      <div
+        className={
+          spotlighted
+            ? "pointer-events-none absolute left-[max(0.75rem,env(safe-area-inset-left))] sm:left-5 bottom-[calc(12.75rem+env(safe-area-inset-bottom))] sm:bottom-[15.75rem] landscape:bottom-[10.25rem] z-20 inline-flex items-center gap-2 rounded-full bg-black/60 backdrop-blur-sm border border-white/10 px-3 py-1 max-w-[calc(100%-1.5rem)]"
+            : "absolute inset-x-0 bottom-0 z-20 px-2.5 py-1.5 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-center justify-between gap-1.5"
+        }
+      >
         <span className="text-xs font-medium text-white truncate">{label}</span>
         <span className="flex items-center gap-1 shrink-0">
           {muted && (
@@ -273,6 +310,9 @@ export function GroupCallOverlay({
   onCopyLink,
 }: GroupCallOverlayProps) {
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const bgPointerDownRef = useRef<{ id: number; x: number; y: number; dragged: boolean } | null>(
+    null
+  );
 
   const hasAnyVideo = Boolean(
     session &&
@@ -391,7 +431,7 @@ export function GroupCallOverlay({
       ? spotlightUserId
       : null;
   const isSpotlightMode = effectiveSpotlightId !== null;
-  const chromeVisible = !hasAnyVideo || controls.controlsVisible;
+  const chromeVisible = !hasAnyVideo || isSpotlightMode || controls.deviceMenuOpen || controls.controlsVisible;
 
   async function handleUnblockAudio() {
     const els = document.querySelectorAll<HTMLAudioElement>('audio[data-call-audio="true"]');
@@ -411,21 +451,49 @@ export function GroupCallOverlay({
       role="dialog"
       aria-modal="true"
       aria-label={`Group call in ${session.groupTitle}`}
+      onPointerDown={(e) => {
+        bgPointerDownRef.current = {
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          dragged: false,
+        };
+      }}
+      onPointerMove={(e) => {
+        const down = bgPointerDownRef.current;
+        if (!down || down.id !== e.pointerId) return;
+        if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
+          down.dragged = true;
+        }
+      }}
+      onPointerCancel={() => {
+        bgPointerDownRef.current = null;
+      }}
       onClick={() => {
+        const wasDragged = bgPointerDownRef.current?.dragged;
+        bgPointerDownRef.current = null;
+        if (wasDragged) return;
         if (controls.deviceMenuOpen) {
           controls.setDeviceMenuOpen(false);
-        } else if (hasAnyVideo) {
+        } else if (hasAnyVideo && !isSpotlightMode) {
           controls.toggleControls();
         }
       }}
-      className="fixed inset-0 h-[100dvh] z-50 flex flex-col bg-[#0c0e13] text-white px-2.5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:p-5 overflow-hidden select-none"
+      className={`fixed inset-0 h-[100dvh] z-50 flex flex-col bg-[#0c0e13] text-white overflow-hidden select-none ${
+        isSpotlightMode
+          ? "p-0"
+          : "pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:p-5"
+      }`}
     >
       {/* Header */}
       <div
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        className={`flex items-center justify-between gap-2 pb-2.5 shrink-0 transition-opacity duration-200 ${
-          chromeVisible ? "opacity-100" : "opacity-0 pointer-events-none"
-        }`}
+        className={`flex items-center justify-between gap-2 shrink-0 transition-opacity duration-200 ${
+          isSpotlightMode
+            ? "absolute inset-x-0 top-0 z-30 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-6 sm:px-5 sm:pt-5 bg-gradient-to-b from-black/75 via-black/35 to-transparent"
+            : "pb-2.5"
+        } ${chromeVisible ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"}`}
       >
         <div className="min-w-0">
           <h2 className="text-base font-semibold truncate">{session.groupTitle}</h2>
@@ -497,7 +565,7 @@ export function GroupCallOverlay({
               hasVideo={isSelf ? session.hasLocalVideo : media?.hasVideo ?? false}
               audioStream={isSelf ? null : media?.audioStream ?? null}
               spotlighted={isSpotlightTarget}
-              blurredBackdrop={isSpotlightTarget}
+              blurredBackdrop={hasAnyVideo}
               className={tilePlacementClass(
                 idx,
                 session.participants.length,
@@ -536,10 +604,13 @@ export function GroupCallOverlay({
 
       {/* Controls */}
       <div
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        className={`flex items-center justify-center pt-2.5 shrink-0 transition-opacity duration-200 ${
-          chromeVisible ? "opacity-100" : "opacity-0 pointer-events-none"
-        }`}
+        className={`flex items-center justify-center shrink-0 transition-opacity duration-200 ${
+          isSpotlightMode
+            ? "absolute inset-x-0 bottom-0 z-30 px-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] pt-2 sm:pb-5"
+            : "pt-2.5"
+        } ${chromeVisible ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"}`}
       >
         <div className="flex items-center gap-2.5 sm:gap-4 rounded-full bg-black/55 backdrop-blur-md border border-white/10 px-3.5 py-2 shadow-2xl">
           <button

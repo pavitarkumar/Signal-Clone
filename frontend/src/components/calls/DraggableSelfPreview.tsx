@@ -214,7 +214,7 @@ export function DraggableSelfPreview({
         dragging ? "cursor-grabbing scale-[1.03]" : "cursor-grab transition-[left,top] duration-200 ease-out"
       }`}
     >
-      <VideoSurface stream={stream} mirrored={mirrored} />
+      <VideoSurface stream={stream} mirrored={mirrored} blurredBackdrop />
       {canSwap && (
         <span
           aria-hidden="true"

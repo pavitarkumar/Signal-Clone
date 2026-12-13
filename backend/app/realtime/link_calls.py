@@ -22,7 +22,6 @@ LINK_CALL_EVENT_TYPES = {
     "lcall.answer",
     "lcall.ice",
     "lcall.media",
-    "lcall.spotlight",
     "lcall.kick",
 }
 
@@ -56,7 +55,6 @@ class LinkCallRoom:
     title: str
     call_type: str
     participants: dict[int, LinkParticipant] = field(default_factory=dict)
-    spotlight_user_id: int | None = None
 
 
 class LinkCallCoordinator:
@@ -156,8 +154,6 @@ class LinkCallCoordinator:
             await self._handle_relay(websocket, user.id, link_id, event_type, data)
         elif event_type == "lcall.media":
             await self._handle_media(websocket, user.id, link_id, data)
-        elif event_type == "lcall.spotlight":
-            await self._handle_spotlight(websocket, link_id, data)
         elif event_type == "lcall.kick":
             await self._handle_kick(websocket, user.id, link_id, data, open_db)
 
@@ -278,7 +274,6 @@ class LinkCallCoordinator:
                     "expires_at": expires_iso,
                     "participants": participants_public,
                     "existing_peers": existing_peers,
-                    "spotlight_user_id": room.spotlight_user_id,
                 },
             }
             peer_joined_payload = {
@@ -315,8 +310,6 @@ class LinkCallCoordinator:
 
             room.participants.pop(user_id, None)
             self._user_link.pop(user_id, None)
-            if room.spotlight_user_id == user_id:
-                room.spotlight_user_id = None
 
             if not room.participants:
                 self._rooms.pop(link_id, None)
@@ -395,36 +388,6 @@ class LinkCallCoordinator:
             msg = {"type": "lcall.media", "data": payload_data}
             await asyncio.gather(*(self._send_ws(sock, msg) for sock in peer_sockets))
 
-    async def _handle_spotlight(
-        self,
-        websocket: WebSocket,
-        link_id: int,
-        data: dict[str, Any],
-    ) -> None:
-        raw_target = data.get("target_user_id")
-        target_id: int | None
-        if raw_target is None:
-            target_id = None
-        else:
-            try:
-                target_id = int(raw_target)
-            except (TypeError, ValueError):
-                await self._send_error(websocket, "invalid_target", "Invalid spotlight user.", link_id=link_id)
-                return
-
-        room_sockets: list[WebSocket] = []
-        async with self._lock:
-            room = self._rooms.get(link_id)
-            if not room:
-                return
-            if target_id is not None and target_id not in room.participants:
-                return
-            room.spotlight_user_id = target_id
-            room_sockets = [p.websocket for p in room.participants.values()]
-
-        msg = {"type": "lcall.spotlight", "data": {"link_id": link_id, "target_user_id": target_id}}
-        await asyncio.gather(*(self._send_ws(sock, msg) for sock in room_sockets))
-
     async def _handle_kick(
         self,
         websocket: WebSocket,
@@ -483,8 +446,6 @@ class LinkCallCoordinator:
             target_part = room.participants.pop(target_user_id)
             target_ws = target_part.websocket
             self._user_link.pop(target_user_id, None)
-            if room.spotlight_user_id == target_user_id:
-                room.spotlight_user_id = None
             peer_sockets = [p.websocket for p in room.participants.values()]
             if not room.participants:
                 self._rooms.pop(link_id, None)

@@ -53,6 +53,9 @@ export function CallOverlay({
   getPeerConnections,
 }: CallOverlayProps) {
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const bgPointerDownRef = useRef<{ id: number; x: number; y: number; dragged: boolean } | null>(
+    null
+  );
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [swapped, setSwapped] = useState(false);
 
@@ -131,7 +134,7 @@ export function CallOverlay({
   const isOutgoing = call.status === "outgoing";
   const showRemoteVideo = call.hasRemoteVideo && call.status === "active" && remoteVideoStream !== null;
   const showLocalPreview = call.hasLocalVideo && !call.cameraOff && !isIncoming;
-  const chromeVisible = isIncoming || !isConnectedVideo || controls.controlsVisible;
+  const chromeVisible = isIncoming || !isConnectedVideo || controls.deviceMenuOpen || controls.controlsVisible;
 
   let statusLabel = call.callType === "video" ? "Video call" : "Voice call";
   if (isIncoming) {
@@ -154,14 +157,35 @@ export function CallOverlay({
       role="dialog"
       aria-modal="true"
       aria-label={`Call with ${call.peerName}`}
+      onPointerDown={(e) => {
+        bgPointerDownRef.current = {
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          dragged: false,
+        };
+      }}
+      onPointerMove={(e) => {
+        const down = bgPointerDownRef.current;
+        if (!down || down.id !== e.pointerId) return;
+        if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
+          down.dragged = true;
+        }
+      }}
+      onPointerCancel={() => {
+        bgPointerDownRef.current = null;
+      }}
       onClick={() => {
+        const wasDragged = bgPointerDownRef.current?.dragged;
+        bgPointerDownRef.current = null;
+        if (wasDragged) return;
         if (controls.deviceMenuOpen) {
           controls.setDeviceMenuOpen(false);
         } else if (isConnectedVideo) {
           controls.toggleControls();
         }
       }}
-      className="fixed inset-0 h-[100dvh] z-50 flex flex-col justify-between bg-[#0c0e13] text-white px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-7 select-none overflow-hidden"
+      className="fixed inset-0 h-[100dvh] z-50 flex flex-col justify-between bg-[#0c0e13] text-white pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-7 select-none overflow-hidden"
     >
       <audio ref={remoteAudioRef} data-call-audio="true" autoPlay playsInline />
 

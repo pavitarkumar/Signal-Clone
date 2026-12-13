@@ -45,8 +45,6 @@ export function useLinkCall(currentUserId: number | null) {
   const iceServersRef = useRef<IceServerConfig[]>([{ urls: "stun:stun.l.google.com:19302" }]);
   const seqRef = useRef(0);
 
-  const spotlightRef = useRef<number | null>(null);
-
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
@@ -54,10 +52,6 @@ export function useLinkCall(currentUserId: number | null) {
   useEffect(() => {
     localStreamRef.current = localStream;
   }, [localStream]);
-
-  useEffect(() => {
-    spotlightRef.current = spotlightUserId;
-  }, [spotlightUserId]);
 
   const syncPeerMedia = useCallback(() => {
     const next: Record<number, PeerMediaState> = {};
@@ -91,13 +85,10 @@ export function useLinkCall(currentUserId: number | null) {
     const peerTuples: Array<[number, RTCPeerConnection]> = Array.from(
       peersRef.current.entries()
     ).map(([uid, entry]) => [uid, entry.pc]);
-    const spotlightSet =
-      spotlightRef.current !== null ? new Set([spotlightRef.current]) : undefined;
     await applyGroupVideoQualityBudget(
       localStreamRef.current,
       peerTuples,
-      count,
-      spotlightSet
+      count
     );
   }, []);
 
@@ -230,8 +221,7 @@ export function useLinkCall(currentUserId: number | null) {
         await applyGroupVideoQualityBudget(
           localStreamRef.current,
           peerTuples,
-          Math.max(1, sessionRef.current?.participants.length ?? 2),
-          spotlightRef.current !== null ? new Set([spotlightRef.current]) : undefined
+          Math.max(1, sessionRef.current?.participants.length ?? 2)
         );
         signalSocket.send("lcall.offer", {
           link_id: linkId,
@@ -319,7 +309,7 @@ export function useLinkCall(currentUserId: number | null) {
         };
         sessionRef.current = nextSession;
         setSession(nextSession);
-        setSpotlightUserId(d.spotlight_user_id);
+        setSpotlightUserId(null);
 
         for (const peerUid of d.existing_peers) {
           void sendOfferToPeer(d.link_id, peerUid);
@@ -387,11 +377,6 @@ export function useLinkCall(currentUserId: number | null) {
         return;
       }
 
-      if (event.type === "lcall.spotlight" && event.data.link_id === active.linkId) {
-        setSpotlightUserId(event.data.target_user_id);
-        return;
-      }
-
       if (event.type === "lcall.removed" && event.data.link_id === active.linkId) {
         const msg = event.data.reason || "You were removed from the call.";
         cleanupCall(true);
@@ -424,8 +409,7 @@ export function useLinkCall(currentUserId: number | null) {
             await applyGroupVideoQualityBudget(
               localStreamRef.current,
               peerTuples,
-              Math.max(1, sessionRef.current?.participants.length ?? 2),
-              spotlightRef.current !== null ? new Set([spotlightRef.current]) : undefined
+              Math.max(1, sessionRef.current?.participants.length ?? 2)
             );
             signalSocket.send("lcall.answer", {
               link_id: active.linkId,
@@ -597,16 +581,7 @@ export function useLinkCall(currentUserId: number | null) {
   }, [currentUserId]);
 
   const selectSpotlight = useCallback((userId: number | null) => {
-    const active = sessionRef.current;
-    if (!active) return;
-    setSpotlightUserId((prev) => {
-      const next = prev === userId ? null : userId;
-      signalSocket.send("lcall.spotlight", {
-        link_id: active.linkId,
-        target_user_id: next,
-      });
-      return next;
-    });
+    setSpotlightUserId((prev) => (prev === userId ? null : userId));
   }, []);
 
   const removeParticipant = useCallback((targetUserId: number) => {

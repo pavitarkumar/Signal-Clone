@@ -56,7 +56,6 @@ GROUP_CALL_EVENT_TYPES = frozenset(
         "gcall.answer",
         "gcall.ice",
         "gcall.media",
-        "gcall.spotlight",
     }
 )
 

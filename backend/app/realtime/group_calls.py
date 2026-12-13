@@ -129,9 +129,6 @@ class GroupCallCoordinator:
         if event_type == "gcall.media":
             await self._handle_media_toggle(user, data)
             return
-        if event_type == "gcall.spotlight":
-            await self._handle_spotlight(user, data)
-            return
         if event_type in ("gcall.offer", "gcall.answer", "gcall.ice"):
             await self._handle_relay(websocket, user, event_type, data)
 
@@ -428,30 +425,6 @@ class GroupCallCoordinator:
         for target_ws in targets:
             try:
                 await target_ws.send_json(build_event("gcall.media", media_payload))
-            except Exception:
-                pass
-
-    async def _handle_spotlight(self, user: User, data: dict) -> None:
-        conv_id = self._user_conv.get(user.id)
-        if conv_id is None:
-            return
-        target_user_id = data.get("target_user_id")
-        if target_user_id is not None and not isinstance(target_user_id, int):
-            return
-        async with self._lock:
-            room = self._rooms.get(conv_id)
-            if room is None or user.id not in room.participants:
-                return
-            targets = [p.ws for uid, p in room.participants.items() if uid != user.id]
-            payload = {
-                "call_id": room.call_id,
-                "conversation_id": conv_id,
-                "viewer_user_id": user.id,
-                "target_user_id": target_user_id,
-            }
-        for target_ws in targets:
-            try:
-                await target_ws.send_json(build_event("gcall.spotlight", payload))
             except Exception:
                 pass
 

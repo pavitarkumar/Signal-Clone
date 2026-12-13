@@ -73,7 +73,6 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
   const remoteTrackKeysRef = useRef<Map<number, { audio: string; video: string }>>(new Map());
   const iceQueuesRef = useRef<Map<number, RTCIceCandidateInit[]>>(new Map());
   const remoteDescSetRef = useRef<Map<number, boolean>>(new Map());
-  const peerSpotlightsRef = useRef<Map<number, number | null>>(new Map());
   const disconnectedPeersRef = useRef<Set<number>>(new Set());
   const socketDisconnectedRef = useRef(false);
   const iceServersRef = useRef<IceServerConfig[]>([{ urls: ["stun:stun.l.google.com:19302"] }]);
@@ -118,7 +117,6 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
     remoteTrackKeysRef.current.delete(peerId);
     iceQueuesRef.current.delete(peerId);
     remoteDescSetRef.current.delete(peerId);
-    peerSpotlightsRef.current.delete(peerId);
     disconnectedPeersRef.current.delete(peerId);
     setPeerMedia((prev) => {
       if (!(peerId in prev)) return prev;
@@ -145,7 +143,6 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
     setLocalStream(null);
     setPeerMedia({});
     setSpotlightUserId(null);
-    peerSpotlightsRef.current.clear();
     disconnectedPeersRef.current.clear();
     syncSession(null);
   }, [closePeer, syncSession]);
@@ -153,15 +150,10 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
   const reapplyQualityBudget = useCallback(async () => {
     const curr = sessionRef.current;
     if (!curr || !currentUserId) return;
-    const spotlighters = new Set<number>();
-    for (const [viewerId, targetId] of peerSpotlightsRef.current.entries()) {
-      if (targetId === currentUserId) spotlighters.add(viewerId);
-    }
     await applyGroupVideoQualityBudget(
       localStreamRef.current,
       peersRef.current.entries(),
-      curr.participants.length,
-      spotlighters
+      curr.participants.length
     );
   }, [currentUserId]);
 
@@ -438,17 +430,7 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
   );
 
   const selectSpotlight = useCallback((userId: number | null) => {
-    setSpotlightUserId((prev) => {
-      const next = prev === userId ? null : userId;
-      const curr = sessionRef.current;
-      if (curr) {
-        signalSocket.send("gcall.spotlight", {
-          call_id: curr.callId,
-          target_user_id: next,
-        });
-      }
-      return next;
-    });
+    setSpotlightUserId((prev) => (prev === userId ? null : userId));
   }, []);
 
   const toggleCamera = useCallback(() => {
@@ -662,15 +644,6 @@ export function useGroupCall(currentUserId: number | null, isExternalCallBusy: b
             p.user_id === d.user_id ? { ...p, muted: d.muted, camera_off: d.camera_off } : p
           ),
         });
-        return;
-      }
-
-      if (event.type === "gcall.spotlight") {
-        const d = event.data;
-        const curr = sessionRef.current;
-        if (!curr || curr.callId !== d.call_id) return;
-        peerSpotlightsRef.current.set(d.viewer_user_id, d.target_user_id);
-        void reapplyQualityBudget();
         return;
       }
 
