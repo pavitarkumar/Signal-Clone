@@ -16,6 +16,12 @@ import type {
   MessagesPageResponse,
   ReactionSummary,
 } from "@/types/chat";
+import type {
+  CallLinkCallType,
+  CallLinkCreated,
+  CallLinkItem,
+  CallLinkResolve,
+} from "@/types/callLink";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
   /\/+$/,
@@ -237,5 +243,30 @@ export const callsApi = {
   },
   getActiveGroupCalls() {
     return apiFetch<{ active_calls: GroupCallStateData[] }>("/calls/group-active");
+  },
+};
+
+export const callLinksApi = {
+  create(payload: { name?: string | null; call_type?: CallLinkCallType }) {
+    return apiFetch<CallLinkCreated>("/call-links", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  listMine() {
+    return apiFetch<CallLinkItem[]>("/call-links");
+  },
+  resolve(token: string) {
+    return apiFetch<CallLinkResolve>(`/call-links/resolve/${encodeURIComponent(token)}`);
+  },
+  remove(linkId: number) {
+    return apiFetch<{ ok: boolean }>(`/call-links/${linkId}`, {
+      method: "DELETE",
+    });
+  },
+  removeParticipant(linkId: number, userId: number) {
+    return apiFetch<{ ok: boolean }>(`/call-links/${linkId}/participants/${userId}`, {
+      method: "DELETE",
+    });
   },
 };

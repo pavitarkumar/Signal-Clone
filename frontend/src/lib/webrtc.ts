@@ -18,27 +18,48 @@ export const GROUP_INITIAL_VIDEO_CONSTRAINTS: MediaTrackConstraints = {
   frameRate: { ideal: 24, max: 24 },
 };
 
-export function getMeshVideoBudget(participantCount: number): {
+export function getMeshVideoBudget(participantCount: number, hasSpotlight = false): {
   width: number;
   height: number;
   frameRate: number;
   maxBitrate: number;
+  spotlightBitrate: number;
 } {
+  if (hasSpotlight) {
+    if (participantCount <= 3) {
+      return {
+        width: 640,
+        height: 480,
+        frameRate: 24,
+        maxBitrate: 280_000,
+        spotlightBitrate: 720_000,
+      };
+    }
+    return {
+      width: 480,
+      height: 360,
+      frameRate: 20,
+      maxBitrate: 160_000,
+      spotlightBitrate: 560_000,
+    };
+  }
   if (participantCount <= 2) {
-    return { width: 480, height: 360, frameRate: 24, maxBitrate: 480_000 };
+    return { width: 480, height: 360, frameRate: 24, maxBitrate: 460_000, spotlightBitrate: 650_000 };
   }
   if (participantCount === 3) {
-    return { width: 360, height: 270, frameRate: 20, maxBitrate: 280_000 };
+    return { width: 360, height: 270, frameRate: 20, maxBitrate: 260_000, spotlightBitrate: 600_000 };
   }
-  return { width: 320, height: 240, frameRate: 15, maxBitrate: 170_000 };
+  return { width: 320, height: 240, frameRate: 15, maxBitrate: 160_000, spotlightBitrate: 520_000 };
 }
 
 export async function applyGroupVideoQualityBudget(
   localStream: MediaStream | null,
-  peerConnections: Iterable<RTCPeerConnection>,
-  participantCount: number
+  peerConnections: Iterable<[number, RTCPeerConnection]>,
+  participantCount: number,
+  spotlightPeerIds?: Set<number>
 ): Promise<void> {
-  const budget = getMeshVideoBudget(participantCount);
+  const hasSpotlight = Boolean(spotlightPeerIds && spotlightPeerIds.size > 0);
+  const budget = getMeshVideoBudget(participantCount, hasSpotlight);
   if (localStream) {
     for (const track of localStream.getVideoTracks()) {
       try {
@@ -52,7 +73,10 @@ export async function applyGroupVideoQualityBudget(
       }
     }
   }
-  for (const pc of peerConnections) {
+  for (const [peerId, pc] of peerConnections) {
+    const targetBitrate = spotlightPeerIds?.has(peerId)
+      ? budget.spotlightBitrate
+      : budget.maxBitrate;
     for (const sender of pc.getSenders()) {
       if (sender.track?.kind !== "video") continue;
       try {
@@ -60,7 +84,7 @@ export async function applyGroupVideoQualityBudget(
         if (!params.encodings || params.encodings.length === 0) {
           params.encodings = [{}];
         }
-        params.encodings[0].maxBitrate = budget.maxBitrate;
+        params.encodings[0].maxBitrate = targetBitrate;
         await sender.setParameters(params);
       } catch {
         // ignore unsupported sender bitrate parameters

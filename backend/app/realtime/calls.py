@@ -120,8 +120,12 @@ class CallCoordinator:
         self._calls.clear()
         self._user_call.clear()
         from app.realtime.group_calls import group_call_coordinator
+        from app.realtime.link_calls import link_call_coordinator
+        from app.services.call_link_service import call_link_rate_limiter
 
         group_call_coordinator.clear_all()
+        link_call_coordinator.clear_all()
+        call_link_rate_limiter.clear()
 
     def _release_call(self, call_id: str) -> ActiveCall | None:
         call = self._calls.pop(call_id, None)
@@ -316,8 +320,13 @@ class CallCoordinator:
         call_id = req_call_id if isinstance(req_call_id, str) and 4 <= len(req_call_id) <= 64 else uuid.uuid4().hex
 
         from app.realtime.group_calls import group_call_coordinator
+        from app.realtime.link_calls import link_call_coordinator
 
-        if user.id in self._user_call or group_call_coordinator.is_user_busy(user.id):
+        if (
+            user.id in self._user_call
+            or group_call_coordinator.is_user_busy(user.id)
+            or link_call_coordinator.is_user_busy(user.id)
+        ):
             await websocket.send_json(
                 build_event(
                     "call.busy",
@@ -337,7 +346,11 @@ class CallCoordinator:
             )
             return
 
-        if callee_id in self._user_call or group_call_coordinator.is_user_busy(callee_id):
+        if (
+            callee_id in self._user_call
+            or group_call_coordinator.is_user_busy(callee_id)
+            or link_call_coordinator.is_user_busy(callee_id)
+        ):
             label = "Missed video call" if call_type == "video" else "Missed voice call"
             await _broadcast_call_system_message(open_db, websocket, conv_id, user.id, label)
             await websocket.send_json(

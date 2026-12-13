@@ -133,6 +133,7 @@ export function ChatPane({
           onJoinGroupCall && (
             <GroupCallBanner
               callState={activeGroupCall}
+              currentUserId={currentUserId}
               isBusy={callDisabled}
               onJoin={() => onJoinGroupCall(activeGroupCall.call_type)}
             />

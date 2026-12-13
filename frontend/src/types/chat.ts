@@ -133,6 +133,7 @@ export type CallStatus = "idle" | "outgoing" | "incoming" | "connecting" | "acti
 export interface GroupCallParticipantData {
   user_id: number;
   display_name: string;
+  username?: string | null;
   avatar_url: string | null;
   muted: boolean;
   camera_off: boolean;
@@ -357,6 +358,15 @@ export type WsServerEvent =
       };
     }
   | {
+      type: "gcall.spotlight";
+      data: {
+        call_id: string;
+        conversation_id: number;
+        viewer_user_id: number;
+        target_user_id: number | null;
+      };
+    }
+  | {
       type: "gcall.removed";
       data: {
         call_id: string;
@@ -401,5 +411,111 @@ export type WsServerEvent =
         conversation_id?: number;
         reason?: string;
         detail: string;
+      };
+    }
+  | {
+      type: "lcall.joined";
+      data: {
+        link_id: number;
+        creator_id: number;
+        is_creator: boolean;
+        title: string;
+        call_type: CallType;
+        max_participants: number;
+        expires_at: string;
+        participants: Array<{
+          user_id: number;
+          display_name: string;
+          avatar_url: string | null;
+          muted: boolean;
+          camera_off: boolean;
+          is_creator: boolean;
+        }>;
+        existing_peers: number[];
+        spotlight_user_id: number | null;
+      };
+    }
+  | {
+      type: "lcall.peer_joined";
+      data: {
+        link_id: number;
+        participant: {
+          user_id: number;
+          display_name: string;
+          avatar_url: string | null;
+          muted: boolean;
+          camera_off: boolean;
+          is_creator: boolean;
+        };
+      };
+    }
+  | {
+      type: "lcall.peer_left";
+      data: {
+        link_id: number;
+        user_id: number;
+        reason?: string;
+      };
+    }
+  | {
+      type: "lcall.media";
+      data: {
+        link_id: number;
+        user_id: number;
+        muted: boolean;
+        camera_off: boolean;
+      };
+    }
+  | {
+      type: "lcall.spotlight";
+      data: {
+        link_id: number;
+        target_user_id: number | null;
+      };
+    }
+  | {
+      type: "lcall.removed";
+      data: {
+        link_id: number;
+        reason?: string;
+      };
+    }
+  | {
+      type: "lcall.ended";
+      data: {
+        link_id: number;
+        reason?: string;
+      };
+    }
+  | {
+      type: "lcall.offer";
+      data: {
+        link_id: number;
+        from_user_id: number;
+        sdp: RTCSessionDescriptionInit;
+      };
+    }
+  | {
+      type: "lcall.answer";
+      data: {
+        link_id: number;
+        from_user_id: number;
+        sdp: RTCSessionDescriptionInit;
+      };
+    }
+  | {
+      type: "lcall.ice";
+      data: {
+        link_id: number;
+        from_user_id: number;
+        candidate: RTCIceCandidateInit;
+      };
+    }
+  | {
+      type: "lcall.error";
+      data: {
+        link_id?: number;
+        code: string;
+        message: string;
       };
     };

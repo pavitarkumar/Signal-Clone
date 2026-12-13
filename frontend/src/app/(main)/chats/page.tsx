@@ -8,6 +8,7 @@ import { GroupCallOverlay } from "@/components/calls/GroupCallOverlay";
 import { ContactsModal } from "@/components/chat-list/ContactsModal";
 import { NewGroupModal } from "@/components/group/NewGroupModal";
 import { ChatPane } from "@/components/layout/ChatPane";
+import { CallsTabView } from "@/components/calls/CallsTabView";
 import { ComingSoonView } from "@/components/layout/ComingSoonView";
 import { NavRail, type NavTab } from "@/components/layout/NavRail";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -73,6 +74,14 @@ export default function ChatsPage() {
   } = useMessagesStore();
 
   const [activeTab, setActiveTab] = useState<NavTab>("chats");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab === "calls" || tab === "stories" || tab === "settings") {
+      setActiveTab(tab);
+    }
+  }, []);
   const [contacts, setContacts] = useState<ContactItem[]>([]);
   const [contactsModalOpen, setContactsModalOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
@@ -301,6 +310,9 @@ export default function ChatsPage() {
         onEnd={() => webrtc.endCall("ended")}
         onToggleMute={() => webrtc.toggleMute()}
         onToggleCamera={() => webrtc.toggleCamera()}
+        onReplaceLocalStream={webrtc.replaceLocalStream}
+        onFrontCameraChange={webrtc.setIsFrontCamera}
+        getPeerConnections={webrtc.getPeerConnections}
       />
 
       <GroupCallOverlay
@@ -309,6 +321,8 @@ export default function ChatsPage() {
         session={groupCall.session}
         localStream={groupCall.localStream}
         peerMedia={groupCall.peerMedia}
+        spotlightUserId={groupCall.spotlightUserId}
+        onSelectSpotlight={groupCall.selectSpotlight}
         onAcceptRing={() => {
           if (groupCall.incomingRing) {
             void groupCall.joinGroupCall(
@@ -325,6 +339,10 @@ export default function ChatsPage() {
         onLeave={() => groupCall.leaveCall()}
         onToggleMute={() => groupCall.toggleMute()}
         onToggleCamera={() => groupCall.toggleCamera()}
+        onReplaceLocalStream={groupCall.replaceLocalStream}
+        onFrontCameraChange={groupCall.setIsFrontCamera}
+        getPeerConnections={groupCall.getPeerConnections}
+        onAfterCameraSwitch={groupCall.reapplyQualityBudget}
       />
 
       <div
@@ -512,6 +530,8 @@ export default function ChatsPage() {
             onLogout={handleLogout}
             onBackToChats={() => setActiveTab("chats")}
           />
+        ) : activeTab === "calls" ? (
+          <CallsTabView currentUserId={user.id} onBackToChats={() => setActiveTab("chats")} />
         ) : (
           <ComingSoonView section={activeTab} onBackToChats={() => setActiveTab("chats")} />
         )}

@@ -1,19 +1,30 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
+  LayoutGrid,
+  Link2,
   Mic,
   MicOff,
   Phone,
   PhoneOff,
+  SlidersHorizontal,
+  SwitchCamera,
+  UserMinus,
   Users,
   Video,
   VideoOff,
   Volume2,
+  WifiOff,
 } from "lucide-react";
+import { DevicePickerPopover } from "@/components/calls/DevicePickerPopover";
+import { VideoSurface } from "@/components/calls/VideoSurface";
 import { Avatar } from "@/components/ui/Avatar";
+import { useAudioActivity } from "@/hooks/useAudioActivity";
+import { useCallControls } from "@/hooks/useCallControls";
 import type { GroupCallSessionView, PeerMediaState } from "@/hooks/useGroupCall";
-import { formatCallDuration } from "@/lib/webrtc";
+import { useWakeLock } from "@/hooks/useWakeLock";
+import { formatCallDuration, GROUP_INITIAL_VIDEO_CONSTRAINTS } from "@/lib/webrtc";
 import type { GroupCallParticipantData, GroupCallRingData } from "@/types/chat";
 
 interface GroupCallOverlayProps {
@@ -22,14 +33,22 @@ interface GroupCallOverlayProps {
   session: GroupCallSessionView | null;
   localStream: MediaStream | null;
   peerMedia: Record<number, PeerMediaState>;
+  spotlightUserId: number | null;
+  onSelectSpotlight: (userId: number | null) => void;
   onAcceptRing: () => void;
   onDeclineRing: () => void;
   onLeave: () => void;
   onToggleMute: () => void;
   onToggleCamera: () => void;
+  onReplaceLocalStream: (stream: MediaStream) => void;
+  onFrontCameraChange: (isFront: boolean) => void;
+  getPeerConnections: () => Iterable<RTCPeerConnection>;
+  onAfterCameraSwitch: () => Promise<void>;
+  onRemoveParticipant?: (userId: number) => void;
+  onCopyLink?: () => void;
 }
 
-function RemoteAudioSink({
+const RemoteAudioSink = memo(function RemoteAudioSink({
   stream,
   onBlocked,
 }: {
@@ -43,82 +62,185 @@ function RemoteAudioSink({
     if (!el) return;
     el.muted = false;
     el.volume = 1;
-    el.srcObject = stream;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
     if (stream) {
       void el.play().catch(() => onBlocked());
     }
   }, [stream, onBlocked]);
 
-  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+  return <audio ref={audioRef} data-call-audio="true" autoPlay playsInline className="hidden" />;
+});
+
+function tilePlacementClass(
+  index: number,
+  total: number,
+  isSpotlightMode: boolean,
+  isSpotlightTarget: boolean
+): string {
+  if (isSpotlightMode) {
+    if (isSpotlightTarget) {
+      return "absolute inset-0 bottom-[7.5rem] sm:bottom-[9.5rem] landscape:bottom-[5.75rem] z-0";
+    }
+    return "relative z-10 w-24 h-28 sm:w-28 sm:h-36 landscape:w-28 landscape:h-20 shrink-0 shadow-xl";
+  }
+
+  if (total === 3) {
+    if (index === 0) return "col-span-1 row-span-1 landscape:row-span-2";
+    if (index === 2) return "col-span-2 row-span-1 landscape:col-span-1";
+    return "col-span-1 row-span-1";
+  }
+
+  if (total === 5) {
+    if (index < 3) return "col-span-3 row-span-1 landscape:col-span-2";
+    if (index === 3) return "col-span-3 row-span-1 landscape:col-span-3";
+    return "col-span-6 row-span-1 landscape:col-span-3";
+  }
+
+  return "";
 }
 
-function ParticipantTile({
-  participant,
+function gridContainerClass(total: number, isSpotlightMode: boolean): string {
+  if (isSpotlightMode) {
+    return "relative flex-1 min-h-0 flex items-end gap-2.5 overflow-x-auto px-1 pb-1";
+  }
+  if (total <= 1) {
+    return "flex-1 min-h-0 grid grid-cols-1 grid-rows-1 max-w-2xl mx-auto w-full gap-2.5";
+  }
+  if (total === 2) {
+    return "flex-1 min-h-0 grid grid-cols-1 grid-rows-2 landscape:grid-cols-2 landscape:grid-rows-1 gap-2.5 w-full";
+  }
+  if (total === 3) {
+    return "flex-1 min-h-0 grid grid-cols-2 grid-rows-2 gap-2.5 w-full";
+  }
+  if (total === 4) {
+    return "flex-1 min-h-0 grid grid-cols-2 grid-rows-2 gap-2.5 w-full";
+  }
+  return "flex-1 min-h-0 grid grid-cols-6 grid-rows-3 landscape:grid-rows-2 gap-2.5 w-full";
+}
+
+const ParticipantTile = memo(function ParticipantTile({
+  label,
+  avatarUrl,
+  muted,
+  cameraOff,
+  speaking,
   isSelf,
+  mirrored,
   videoStream,
   hasVideo,
-  onBlockedAudio,
   audioStream,
+  spotlighted,
+  blurredBackdrop,
+  className,
+  onTap,
+  onBlockedAudio,
+  onRemove,
 }: {
-  participant: GroupCallParticipantData;
+  label: string;
+  avatarUrl: string | null;
+  muted: boolean;
+  cameraOff: boolean;
+  speaking: boolean;
   isSelf: boolean;
+  mirrored: boolean;
   videoStream: MediaStream | null;
   hasVideo: boolean;
   audioStream: MediaStream | null;
+  spotlighted: boolean;
+  blurredBackdrop: boolean;
+  className: string;
+  onTap: () => void;
   onBlockedAudio: () => void;
+  onRemove?: () => void;
 }) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-
-  useEffect(() => {
-    const el = videoRef.current;
-    if (!el) return;
-    el.srcObject = hasVideo ? videoStream : null;
-    if (hasVideo && videoStream) {
-      void el.play().catch(() => {});
-    }
-  }, [videoStream, hasVideo]);
-
-  const showVideo = hasVideo && !participant.camera_off && videoStream !== null;
+  const showVideo = hasVideo && !cameraOff && videoStream !== null;
 
   return (
-    <div className="relative rounded-2xl overflow-hidden bg-[#1a1d24] border border-white/10 flex flex-col items-center justify-center min-h-[140px] h-full w-full">
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={(e) => {
+        e.stopPropagation();
+        onTap();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          onTap();
+        }
+      }}
+      aria-label={spotlighted ? `Return ${label} to grid` : `Spotlight ${label}`}
+      className={`relative rounded-2xl overflow-hidden bg-[#13161f] flex flex-col items-center justify-center cursor-pointer transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+        speaking
+          ? "border-2 border-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.45)]"
+          : "border border-white/12"
+      } ${className}`}
+    >
       {!isSelf && <RemoteAudioSink stream={audioStream} onBlocked={onBlockedAudio} />}
 
-      {showVideo ? (
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className={`h-full w-full object-cover ${isSelf ? "-scale-x-100" : ""}`}
-        />
-      ) : (
-        <div className="flex flex-col items-center justify-center p-3 text-center">
+      {hasVideo && (
+        <div
+          className={`absolute inset-0 transition-opacity duration-200 ${
+            showVideo ? "opacity-100" : "opacity-0 pointer-events-none"
+          }`}
+        >
+          <VideoSurface
+            stream={videoStream}
+            mirrored={mirrored}
+            blurredBackdrop={blurredBackdrop}
+          />
+        </div>
+      )}
+      {!showVideo && (
+        <div className="relative z-10 flex flex-col items-center justify-center p-2 text-center">
           <Avatar
-            name={participant.display_name}
-            src={participant.avatar_url}
+            name={label}
+            src={avatarUrl}
             size="lg"
-            className="!h-16 !w-16 sm:!h-20 sm:!w-20 !text-xl ring-2 ring-white/15"
+            className="!h-14 !w-14 sm:!h-20 sm:!w-20 !text-lg ring-2 ring-white/15"
           />
         </div>
       )}
 
-      <div className="absolute inset-x-0 bottom-0 px-2.5 py-2 bg-gradient-to-t from-black/75 via-black/35 to-transparent flex items-center justify-between gap-1.5">
-        <span className="text-xs font-medium text-white truncate">
-          {isSelf ? `${participant.display_name} (You)` : participant.display_name}
+      {spotlighted && (
+        <span className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 rounded-full bg-black/55 backdrop-blur-sm px-2.5 py-1 text-[11px] font-medium text-white/90 border border-white/10">
+          <LayoutGrid className="h-3 w-3" />
+          <span>Tap for grid</span>
         </span>
+      )}
+
+      {onRemove && !isSelf && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          aria-label={`Remove ${label} from call`}
+          title={`Remove ${label}`}
+          className="absolute top-2.5 right-2.5 z-30 h-9 w-9 sm:h-8 sm:w-8 rounded-full bg-red-600/85 hover:bg-red-500 text-white flex items-center justify-center shadow-md border border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          <UserMinus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+        </button>
+      )}
+
+      <div className="absolute inset-x-0 bottom-0 z-20 px-2.5 py-1.5 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-center justify-between gap-1.5">
+        <span className="text-xs font-medium text-white truncate">{label}</span>
         <span className="flex items-center gap-1 shrink-0">
-          {participant.muted && (
+          {muted && (
             <span
-              aria-label={`${participant.display_name} muted`}
+              aria-label={`${label} muted`}
               className="h-5 w-5 rounded-full bg-red-600/90 flex items-center justify-center text-white"
             >
               <MicOff className="h-3 w-3" />
             </span>
           )}
-          {participant.camera_off && (
+          {cameraOff && (
             <span
-              aria-label={`${participant.display_name} camera off`}
+              aria-label={`${label} camera off`}
               className="h-5 w-5 rounded-full bg-white/20 flex items-center justify-center text-white"
             >
               <VideoOff className="h-3 w-3" />
@@ -128,14 +250,7 @@ function ParticipantTile({
       </div>
     </div>
   );
-}
-
-function gridClassForCount(count: number): string {
-  if (count <= 1) return "grid-cols-1 max-w-md mx-auto w-full";
-  if (count === 2) return "grid-cols-1 sm:grid-cols-2";
-  if (count <= 4) return "grid-cols-2";
-  return "grid-cols-2 md:grid-cols-3";
-}
+});
 
 export function GroupCallOverlay({
   currentUserId,
@@ -143,13 +258,75 @@ export function GroupCallOverlay({
   session,
   localStream,
   peerMedia,
+  spotlightUserId,
+  onSelectSpotlight,
   onAcceptRing,
   onDeclineRing,
   onLeave,
   onToggleMute,
   onToggleCamera,
+  onReplaceLocalStream,
+  onFrontCameraChange,
+  getPeerConnections,
+  onAfterCameraSwitch,
+  onRemoveParticipant,
+  onCopyLink,
 }: GroupCallOverlayProps) {
   const [audioBlocked, setAudioBlocked] = useState(false);
+
+  const hasAnyVideo = Boolean(
+    session &&
+      session.callType === "video" &&
+      (session.participants.some((p) => !p.camera_off) || !session.cameraOff)
+  );
+
+  useWakeLock(Boolean(session));
+
+  const controls = useCallControls({
+    active: Boolean(session),
+    canAutoHide: hasAnyVideo,
+    muted: session?.muted ?? false,
+    cameraOff: session?.cameraOff ?? false,
+    hasLocalVideo: session?.hasLocalVideo ?? false,
+    isFrontCamera: session?.isFrontCamera ?? true,
+    localStream,
+    getPeerConnections,
+    onStreamReplaced: onReplaceLocalStream,
+    onFrontCameraChange,
+    videoConstraints: GROUP_INITIAL_VIDEO_CONSTRAINTS,
+    afterVideoSwitch: onAfterCameraSwitch,
+  });
+
+  const audioSources = useMemo(() => {
+    if (!session) return [];
+    return session.participants.map((p) => ({
+      userId: p.user_id,
+      stream: p.user_id === currentUserId ? localStream : peerMedia[p.user_id]?.audioStream ?? null,
+      muted: p.user_id === currentUserId ? session.muted : p.muted,
+    }));
+  }, [session, currentUserId, localStream, peerMedia]);
+
+  const speaking = useAudioActivity(Boolean(session), audioSources);
+
+  // Disambiguate colliding display names cleanly without mutating server names
+  const nameCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!session) return counts;
+    for (const p of session.participants) {
+      const key = p.display_name.trim().toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [session]);
+
+  function participantLabel(p: GroupCallParticipantData): string {
+    if (p.user_id === currentUserId) return `${p.display_name} (You)`;
+    const count = nameCounts.get(p.display_name.trim().toLowerCase()) ?? 1;
+    if (count > 1 && p.username) {
+      return `${p.display_name} (@${p.username})`;
+    }
+    return p.display_name;
+  }
 
   if (!session && !incomingRing) return null;
 
@@ -160,7 +337,7 @@ export function GroupCallOverlay({
         role="dialog"
         aria-modal="true"
         aria-label={`Incoming group call in ${incomingRing.group_title}`}
-        className="fixed inset-0 h-[100dvh] z-50 flex flex-col justify-between bg-[#111318] text-white px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-8 select-none"
+        className="fixed inset-0 h-[100dvh] z-50 flex flex-col justify-between bg-[#0c0e13] text-white px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-8 select-none"
       >
         <div className="text-center sm:text-left">
           <p className="text-xs font-medium uppercase tracking-wider text-white/70">
@@ -179,9 +356,7 @@ export function GroupCallOverlay({
             <span className="absolute -inset-2 rounded-full border-2 border-emerald-400/60 animate-ping pointer-events-none" />
           </div>
           <h2 className="mt-5 text-2xl font-semibold tracking-tight">{incomingRing.group_title}</h2>
-          <p className="mt-1.5 text-sm text-white/75">
-            Started by {incomingRing.caller_name}
-          </p>
+          <p className="mt-1.5 text-sm text-white/75">Started by {incomingRing.caller_name}</p>
         </div>
 
         <div className="flex items-center justify-center gap-8 pb-3">
@@ -209,9 +384,15 @@ export function GroupCallOverlay({
   if (!session) return null;
 
   const isFull = session.participants.length >= session.maxParticipants;
+  const effectiveSpotlightId =
+    spotlightUserId !== null && session.participants.some((p) => p.user_id === spotlightUserId)
+      ? spotlightUserId
+      : null;
+  const isSpotlightMode = effectiveSpotlightId !== null;
+  const chromeVisible = !hasAnyVideo || controls.controlsVisible;
 
   async function handleUnblockAudio() {
-    const els = document.querySelectorAll<HTMLAudioElement>("audio");
+    const els = document.querySelectorAll<HTMLAudioElement>('audio[data-call-audio="true"]');
     for (const el of els) {
       try {
         el.muted = false;
@@ -228,10 +409,22 @@ export function GroupCallOverlay({
       role="dialog"
       aria-modal="true"
       aria-label={`Group call in ${session.groupTitle}`}
-      className="fixed inset-0 h-[100dvh] z-50 flex flex-col bg-[#111318] text-white px-3 pt-[calc(0.875rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6 overflow-hidden select-none"
+      onClick={() => {
+        if (controls.deviceMenuOpen) {
+          controls.setDeviceMenuOpen(false);
+        } else if (hasAnyVideo) {
+          controls.toggleControls();
+        }
+      }}
+      className="fixed inset-0 h-[100dvh] z-50 flex flex-col bg-[#0c0e13] text-white px-2.5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:p-5 overflow-hidden select-none"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`flex items-center justify-between gap-2 pb-2.5 shrink-0 transition-opacity duration-200 ${
+          chromeVisible ? "opacity-100" : "opacity-0 pointer-events-none"
+        }`}
+      >
         <div className="min-w-0">
           <h2 className="text-base font-semibold truncate">{session.groupTitle}</h2>
           <p className="text-xs text-white/75 flex items-center gap-2">
@@ -244,7 +437,26 @@ export function GroupCallOverlay({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onCopyLink && (
+            <button
+              type="button"
+              onClick={onCopyLink}
+              className="inline-flex items-center gap-1.5 min-h-[36px] rounded-full bg-white/12 hover:bg-white/20 text-white px-3 py-1 text-xs font-medium border border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              <span>Copy link</span>
+            </button>
+          )}
+          {session.reconnecting && (
+            <span
+              role="status"
+              className="inline-flex items-center gap-1 rounded-full bg-amber-500 text-black px-2.5 py-1 text-[11px] font-semibold"
+            >
+              <WifiOff className="h-3 w-3" />
+              <span>Reconnecting</span>
+            </span>
+          )}
           {isFull && (
             <span className="rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 px-2.5 py-1 text-[11px] font-medium">
               Call is full
@@ -263,70 +475,138 @@ export function GroupCallOverlay({
         </div>
       </div>
 
-      {/* Mesh participant grid (1..5 participants, mobile-safe inside 100dvh) */}
-      <div
-        className={`flex-1 min-h-0 grid gap-2.5 sm:gap-3 auto-rows-fr ${gridClassForCount(
-          session.participants.length
-        )}`}
-      >
-        {session.participants.map((part) => {
+      {/* Stable single-parent participant grid/spotlight container */}
+      <div className={gridContainerClass(session.participants.length, isSpotlightMode)}>
+        {session.participants.map((part, idx) => {
           const isSelf = part.user_id === currentUserId;
           const media = peerMedia[part.user_id];
+          const isSpotlightTarget = isSpotlightMode && part.user_id === effectiveSpotlightId;
           return (
             <ParticipantTile
               key={part.user_id}
-              participant={
-                isSelf
-                  ? { ...part, muted: session.muted, camera_off: session.cameraOff }
-                  : part
-              }
+              label={participantLabel(part)}
+              avatarUrl={part.avatar_url}
+              muted={isSelf ? session.muted : part.muted}
+              cameraOff={isSelf ? session.cameraOff : part.camera_off}
+              speaking={Boolean(speaking[part.user_id])}
               isSelf={isSelf}
+              mirrored={isSelf && session.isFrontCamera}
               videoStream={isSelf ? localStream : media?.videoStream ?? null}
-              hasVideo={isSelf ? session.hasLocalVideo && !session.cameraOff : media?.hasVideo ?? false}
+              hasVideo={isSelf ? session.hasLocalVideo : media?.hasVideo ?? false}
               audioStream={isSelf ? null : media?.audioStream ?? null}
+              spotlighted={isSpotlightTarget}
+              blurredBackdrop={isSpotlightTarget}
+              className={tilePlacementClass(
+                idx,
+                session.participants.length,
+                isSpotlightMode,
+                isSpotlightTarget
+              )}
+              onTap={() => {
+                controls.showControls();
+                onSelectSpotlight(part.user_id);
+              }}
               onBlockedAudio={() => setAudioBlocked(true)}
+              onRemove={
+                !isSelf && onRemoveParticipant
+                  ? () => onRemoveParticipant(part.user_id)
+                  : undefined
+              }
             />
           );
         })}
       </div>
 
-      {/* Controls */}
-      <div className="flex items-center justify-center gap-5 sm:gap-6 pt-3 shrink-0">
-        <button
-          type="button"
-          onClick={onToggleMute}
-          aria-label={session.muted ? "Unmute microphone" : "Mute microphone"}
-          aria-pressed={session.muted}
-          className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-            session.muted ? "bg-white text-black" : "bg-white/15 hover:bg-white/25 text-white"
-          }`}
-        >
-          {session.muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-        </button>
+      <DevicePickerPopover
+        open={controls.deviceMenuOpen}
+        devices={controls.devices}
+        selectedMicId={controls.selectedMicId}
+        selectedCameraId={controls.selectedCameraId}
+        selectedSpeakerId={controls.selectedSpeakerId}
+        showCameraSelect={session.hasLocalVideo}
+        onSelectMic={(id) => void controls.selectMic(id)}
+        onSelectCamera={(id) => void controls.selectCamera(id)}
+        onSelectSpeaker={(id) => void controls.selectSpeaker(id)}
+        onClose={() => controls.setDeviceMenuOpen(false)}
+      />
 
-        {session.hasLocalVideo && (
+      {/* Controls */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`flex items-center justify-center pt-2.5 shrink-0 transition-opacity duration-200 ${
+          chromeVisible ? "opacity-100" : "opacity-0 pointer-events-none"
+        }`}
+      >
+        <div className="flex items-center gap-2.5 sm:gap-4 rounded-full bg-black/55 backdrop-blur-md border border-white/10 px-3.5 py-2 shadow-2xl">
           <button
             type="button"
-            onClick={onToggleCamera}
-            aria-label={session.cameraOff ? "Turn camera on" : "Turn camera off"}
-            aria-pressed={session.cameraOff}
-            className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-              session.cameraOff ? "bg-white text-black" : "bg-white/15 hover:bg-white/25 text-white"
+            onClick={() => {
+              controls.showControls();
+              onToggleMute();
+            }}
+            aria-label={session.muted ? "Unmute microphone" : "Mute microphone"}
+            aria-pressed={session.muted}
+            className={`h-11 w-11 sm:h-12 sm:w-12 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+              session.muted ? "bg-white text-black" : "bg-white/15 hover:bg-white/25 text-white"
             }`}
           >
-            {session.cameraOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
+            {session.muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
           </button>
-        )}
 
-        <button
-          type="button"
-          onClick={onLeave}
-          aria-label="Leave group call"
-          className="h-12 px-5 sm:h-14 sm:px-6 rounded-full bg-red-600 hover:bg-red-700 text-white font-semibold text-sm flex items-center gap-2 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-        >
-          <PhoneOff className="h-5 w-5" />
-          <span>Leave</span>
-        </button>
+          {session.hasLocalVideo && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  controls.showControls();
+                  onToggleCamera();
+                }}
+                aria-label={session.cameraOff ? "Turn camera on" : "Turn camera off"}
+                aria-pressed={session.cameraOff}
+                className={`h-11 w-11 sm:h-12 sm:w-12 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                  session.cameraOff ? "bg-white text-black" : "bg-white/15 hover:bg-white/25 text-white"
+                }`}
+              >
+                {session.cameraOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void controls.flipCamera()}
+                aria-label="Flip camera"
+                title="Flip front/back camera"
+                className="h-11 w-11 sm:h-12 sm:w-12 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <SwitchCamera className="h-5 w-5" />
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => controls.setDeviceMenuOpen((v) => !v)}
+            aria-label="Audio and camera devices"
+            aria-expanded={controls.deviceMenuOpen}
+            title="Select microphone, camera, or speaker"
+            className={`h-11 w-11 sm:h-12 sm:w-12 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+              controls.deviceMenuOpen
+                ? "bg-accent text-white"
+                : "bg-white/15 hover:bg-white/25 text-white"
+            }`}
+          >
+            <SlidersHorizontal className="h-5 w-5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onLeave}
+            aria-label="Leave group call"
+            className="h-11 px-4 sm:h-12 sm:px-5 rounded-full bg-red-600 hover:bg-red-700 text-white font-semibold text-sm flex items-center gap-2 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <PhoneOff className="h-5 w-5" />
+            <span>Leave</span>
+          </button>
+        </div>
       </div>
     </div>
   );
