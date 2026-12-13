@@ -80,19 +80,24 @@ export function ChatPane({
     return (
       <section
         aria-label="Chat workspace"
-        className="hidden md:flex flex-col items-center justify-center h-full bg-bg-window px-8 text-center"
+        className="hidden md:grid grid-rows-[1fr_auto_1fr] flex-1 w-full min-w-0 h-full bg-bg-window px-8 text-center"
       >
-        <RelayLogo size="lg" className="mb-4" />
-        <h2 className="text-base font-semibold text-text-primary">
-          Select a chat to start messaging
-        </h2>
-        <p className="text-xs text-text-secondary mt-1 max-w-xs">
-          Pick a conversation in Relay from the sidebar or start a new group.
-        </p>
-        <p className="inline-flex items-center gap-1.5 text-xs text-text-secondary mt-6">
-          <Lock className="h-3.5 w-3.5 text-accent" />
-          <span>Encryption is simulated for this demo</span>
-        </p>
+        <div aria-hidden="true" />
+        <div className="flex flex-col items-center gap-4 max-w-md mx-auto">
+          <RelayLogo size="2xl" />
+          <h2 className="text-[20px] font-semibold leading-snug tracking-tight text-text-primary">
+            Welcome to Relay
+          </h2>
+          <p className="text-[15px] leading-relaxed text-text-secondary">
+            Select a chat or start a new group to begin messaging.
+          </p>
+        </div>
+        <div className="self-end justify-self-center pb-6 pt-4">
+          <p className="inline-flex items-center gap-1.5 text-xs text-text-secondary">
+            <Lock className="h-3.5 w-3.5 shrink-0" />
+            <span>Encryption is simulated for this demo</span>
+          </p>
+        </div>
       </section>
     );
   }

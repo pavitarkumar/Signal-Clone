@@ -1,7 +1,7 @@
 "use client";
 
 interface RelayLogoProps {
-  size?: "xs" | "sm" | "md" | "lg" | "xl";
+  size?: "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
   className?: string;
 }
 
@@ -11,6 +11,7 @@ const SIZE_CLASSES: Record<NonNullable<RelayLogoProps["size"]>, string> = {
   md: "h-11 w-11 rounded-2xl",
   lg: "h-14 w-14 rounded-2xl",
   xl: "h-20 w-20 rounded-3xl",
+  "2xl": "h-24 w-24 rounded-3xl",
 };
 
 export function RelayLogo({ size = "md", className = "" }: RelayLogoProps) {
