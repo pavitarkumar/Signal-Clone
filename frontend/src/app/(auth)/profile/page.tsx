@@ -2,8 +2,8 @@
 
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Loader2 } from "lucide-react";
-import { AuthCard } from "@/components/auth/AuthCard";
+import { Camera } from "lucide-react";
+import { AuthCard, AuthLoadingScreen } from "@/components/auth/AuthCard";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -94,11 +94,7 @@ export default function ProfilePage() {
   }
 
   if (!hydrated || !user) {
-    return (
-      <main className="min-h-[100dvh] flex items-center justify-center bg-bg-window">
-        <Loader2 className="h-7 w-7 animate-spin text-accent" />
-      </main>
-    );
+    return <AuthLoadingScreen label="Connecting to Relay..." />;
   }
 
   const displayError = localError ?? error;

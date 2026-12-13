@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2 } from "lucide-react";
-import { AuthCard } from "@/components/auth/AuthCard";
+import { ArrowRight } from "lucide-react";
+import { AuthCard, AuthLoadingScreen } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { RelayLogo } from "@/components/ui/RelayLogo";
 import { useAuthStore } from "@/store/auth";
@@ -39,11 +39,11 @@ export default function WelcomePage() {
     }
   }
 
-  if (!hydrated || user) {
+  if (!hydrated || user || activeDemo) {
     return (
-      <main className="min-h-[100dvh] flex items-center justify-center bg-bg-window">
-        <Loader2 className="h-7 w-7 animate-spin text-accent" />
-      </main>
+      <AuthLoadingScreen
+        label={activeDemo ? "Connecting and signing in..." : "Connecting to Relay..."}
+      />
     );
   }
 
