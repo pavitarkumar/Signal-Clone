@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="frontend/public/brand/logo-dark-256.png" />
+    <source media="(prefers-color-scheme: light)" srcset="frontend/public/brand/logo-light-256.png" />
+    <img src="frontend/public/brand/logo-light-256.png" alt="Relay logo" width="84" />
+  </picture>
+</p>
+
 # Relay (Signal Messenger Clone)
 
 A full-stack real-time messaging web application inspired by Signal Desktop and Signal Mobile, built with Next.js (App Router, TypeScript, Tailwind CSS, Zustand), FastAPI, SQLAlchemy 2, SQLite, native WebSockets, and 1-to-1 WebRTC voice/video calling.
