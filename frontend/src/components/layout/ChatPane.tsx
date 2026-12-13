@@ -83,7 +83,7 @@ export function ChatPane({
         className="hidden md:grid grid-rows-[1fr_auto_1fr] flex-1 w-full min-w-0 h-full bg-bg-window px-8 text-center"
       >
         <div aria-hidden="true" />
-        <div className="flex flex-col items-center gap-4 max-w-md mx-auto">
+        <div className="flex flex-col items-center gap-[16px] max-w-md mx-auto">
           <RelayLogo size="2xl" />
           <h2 className="text-[20px] font-semibold leading-snug tracking-tight text-text-primary">
             Welcome to Relay
