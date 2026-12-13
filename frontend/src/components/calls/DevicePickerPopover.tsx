@@ -35,7 +35,7 @@ export function DevicePickerPopover({
       role="dialog"
       aria-label="Audio and video device settings"
       onClick={(e) => e.stopPropagation()}
-      className="fixed inset-x-3 bottom-[calc(6rem+env(safe-area-inset-bottom))] sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:bottom-24 sm:w-80 z-40 rounded-2xl bg-[#1c202a] border border-white/15 text-white p-4 shadow-2xl space-y-3"
+      className="fixed inset-x-3 bottom-[calc(6rem+env(safe-area-inset-bottom))] sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:bottom-24 sm:w-80 z-50 rounded-2xl bg-[#1c202a] border border-white/15 text-white p-4 shadow-2xl space-y-3"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-white/80">

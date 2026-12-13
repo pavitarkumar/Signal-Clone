@@ -7,6 +7,7 @@ import { AuthCard, AuthLoadingScreen } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { RelayLogo } from "@/components/ui/RelayLogo";
 import { consumePostLoginRedirect, savePostLoginRedirect } from "@/lib/redirect";
+import { wakeupBackend } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
 
 const DEMO_ACCOUNTS = [
@@ -25,6 +26,7 @@ export default function WelcomePage() {
       const next = new URLSearchParams(window.location.search).get("next");
       if (next) savePostLoginRedirect(next);
     }
+    wakeupBackend();
     void hydrate();
   }, [hydrate]);
 

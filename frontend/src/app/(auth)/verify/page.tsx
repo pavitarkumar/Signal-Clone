@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { AuthCard, AuthLoadingScreen } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
-import { hasActiveFirebaseConfirmation } from "@/lib/firebase";
+import { hasActiveFirebaseConfirmation } from "@/lib/firebaseCore";
 import { consumePostLoginRedirect } from "@/lib/redirect";
 import { PENDING_RESEND_UNTIL_KEY, useAuthStore } from "@/store/auth";
 

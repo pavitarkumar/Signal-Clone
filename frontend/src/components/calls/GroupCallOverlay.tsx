@@ -385,7 +385,9 @@ export function GroupCallOverlay({
 
   const isFull = session.participants.length >= session.maxParticipants;
   const effectiveSpotlightId =
-    spotlightUserId !== null && session.participants.some((p) => p.user_id === spotlightUserId)
+    session.participants.length > 1 &&
+    spotlightUserId !== null &&
+    session.participants.some((p) => p.user_id === spotlightUserId)
       ? spotlightUserId
       : null;
   const isSpotlightMode = effectiveSpotlightId !== null;
@@ -504,7 +506,9 @@ export function GroupCallOverlay({
               )}
               onTap={() => {
                 controls.showControls();
-                onSelectSpotlight(part.user_id);
+                if (session.participants.length > 1) {
+                  onSelectSpotlight(part.user_id);
+                }
               }}
               onBlockedAudio={() => setAudioBlocked(true)}
               onRemove={

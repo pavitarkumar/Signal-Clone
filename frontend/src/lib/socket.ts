@@ -139,8 +139,21 @@ class SignalSocketClient {
     };
   }
 
+  getStatus(): "disconnected" | "connecting" | "connected" {
+    if (!this.ws) return "disconnected";
+    if (this.authenticated && this.ws.readyState === WebSocket.OPEN) return "connected";
+    if (
+      this.ws.readyState === WebSocket.OPEN ||
+      this.ws.readyState === WebSocket.CONNECTING
+    ) {
+      return "connecting";
+    }
+    return "disconnected";
+  }
+
   onStatusChange(listener: StatusListener): () => void {
     this.statusListeners.add(listener);
+    listener(this.getStatus());
     return () => {
       this.statusListeners.delete(listener);
     };

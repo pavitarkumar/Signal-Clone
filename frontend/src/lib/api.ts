@@ -60,6 +60,19 @@ export function resolveMediaUrl(url: string | null | undefined): string | null {
   return `${API_URL}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
+let lastWakeupAt = 0;
+
+/** Fire-and-forget /health ping so Render free-tier instances start waking while the user signs in. */
+export function wakeupBackend(): void {
+  if (typeof window === "undefined") return;
+  const now = Date.now();
+  if (now - lastWakeupAt < 30_000) return;
+  lastWakeupAt = now;
+  void fetch(`${API_URL}/health`, { method: "GET", cache: "no-store" }).catch(() => {
+    // Non-fatal background warmup
+  });
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
   const headers = new Headers(init.headers);

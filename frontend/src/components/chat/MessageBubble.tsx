@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { AlertCircle, Reply, RotateCcw, SmilePlus, Timer } from "lucide-react";
 import { AttachmentView } from "@/components/chat/AttachmentView";
 import { Avatar } from "@/components/ui/Avatar";
@@ -38,7 +38,7 @@ function bubbleRadius(isOwn: boolean, isFirst: boolean, isLast: boolean): string
   return "rounded-[18px] rounded-l-[6px]";
 }
 
-export function MessageBubble({
+export const MessageBubble = memo(function MessageBubble({
   message,
   currentUserId,
   isOwn,
@@ -326,4 +326,4 @@ export function MessageBubble({
       />
     </div>
   );
-}
+});

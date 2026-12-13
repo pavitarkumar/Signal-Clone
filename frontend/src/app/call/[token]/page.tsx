@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -18,14 +19,19 @@ import {
   Video,
   VideoOff,
 } from "lucide-react";
-import { GroupCallOverlay } from "@/components/calls/GroupCallOverlay";
 import { VideoSurface } from "@/components/calls/VideoSurface";
+
+const GroupCallOverlay = dynamic(
+  () => import("@/components/calls/GroupCallOverlay").then((m) => m.GroupCallOverlay),
+  { ssr: false }
+);
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
+import { RelayLogo } from "@/components/ui/RelayLogo";
 import { showToast } from "@/components/ui/Toast";
 import { useLinkCall } from "@/hooks/useLinkCall";
 import { callLinksApi } from "@/lib/api";
-import { isTrackFrontCamera } from "@/lib/mediaDevices";
+import { flipCameraTrack, isTrackFrontCamera } from "@/lib/mediaDevices";
 import { savePostLoginRedirect } from "@/lib/redirect";
 import { signalSocket } from "@/lib/socket";
 import {
@@ -87,15 +93,17 @@ export default function CallLinkPage() {
     router.replace(`/login?next=${encodeURIComponent(targetPath)}`);
   }, [hydrated, user, authToken, sessionError, rawToken, router]);
 
+  const currentUserId = user?.id ?? null;
+
   // Ensure WebSocket connects for signed-in visitors opening /call/{token} directly
   useEffect(() => {
-    if (user && authToken) {
+    if (currentUserId && authToken) {
       signalSocket.connect(authToken);
     }
-  }, [user, authToken]);
+  }, [currentUserId, authToken]);
 
   const fetchLinkMetadata = useCallback(async () => {
-    if (!rawToken || !user) return;
+    if (!rawToken || !currentUserId) return;
     setResolveLoading(true);
     setResolveError(null);
     try {
@@ -108,17 +116,17 @@ export default function CallLinkPage() {
     } finally {
       setResolveLoading(false);
     }
-  }, [rawToken, user]);
+  }, [rawToken, currentUserId]);
 
   useEffect(() => {
-    if (user && rawToken) {
+    if (currentUserId && rawToken) {
       void fetchLinkMetadata();
     }
-  }, [user, rawToken, fetchLinkMetadata]);
+  }, [currentUserId, rawToken, fetchLinkMetadata]);
 
   // Acquire local preview tracks cleanly on preview screen
   useEffect(() => {
-    if (!user || !resolved || resolveError || linkCall.session) return;
+    if (!currentUserId || !resolved || resolveError || linkCall.session) return;
     let cancelled = false;
 
     async function initPreview() {
@@ -165,7 +173,7 @@ export default function CallLinkPage() {
         setPreviewStream(null);
       }
     };
-  }, [user, resolved?.link_id, resolved?.call_type, resolveError, Boolean(linkCall.session)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUserId, resolved?.link_id, resolved?.call_type, resolveError, Boolean(linkCall.session)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function togglePreviewMic() {
     const nextMuted = !previewMuted;
@@ -186,30 +194,19 @@ export default function CallLinkPage() {
 
   async function flipPreviewCamera() {
     if (!previewStreamRef.current?.getVideoTracks().length || previewCameraOff) return;
-    const nextFacing = isFrontCamera ? "environment" : "user";
     try {
-      const camStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          ...GROUP_INITIAL_VIDEO_CONSTRAINTS,
-          facingMode: { ideal: nextFacing },
-        },
-        audio: false,
+      const res = await flipCameraTrack({
+        currentStream: previewStreamRef.current,
+        peerConnections: [],
+        currentIsFront: isFrontCamera,
+        cameraOff: previewCameraOff,
+        videoConstraints: GROUP_INITIAL_VIDEO_CONSTRAINTS,
       });
-      const newVideoTrack = camStream.getVideoTracks()[0];
-      if (!newVideoTrack) return;
-      const current = previewStreamRef.current;
-      const oldVideoTracks = current ? current.getVideoTracks() : [];
-      oldVideoTracks.forEach((t) => {
-        current?.removeTrack(t);
-        t.stop();
-      });
-      current?.addTrack(newVideoTrack);
-      const updated = new MediaStream(current ? current.getTracks() : [newVideoTrack]);
-      previewStreamRef.current = updated;
-      setPreviewStream(updated);
-      setIsFrontCamera(nextFacing === "user");
+      previewStreamRef.current = res.stream;
+      setPreviewStream(res.stream);
+      setIsFrontCamera(res.isFrontCamera);
     } catch {
-      showToast("Could not switch camera", "error");
+      showToast("No alternate camera available", "info");
     }
   }
 
@@ -249,6 +246,10 @@ export default function CallLinkPage() {
     return (
       <main className="min-h-[100dvh] flex items-center justify-center bg-bg-window p-6">
         <div className="w-full max-w-sm rounded-2xl border border-divider bg-bg-sidebar p-6 text-center space-y-4 shadow-lg">
+          <div className="flex items-center justify-center gap-2">
+            <RelayLogo size="sm" />
+            <span className="text-base font-bold text-text-primary">Relay</span>
+          </div>
           <h1 className="text-base font-semibold text-text-primary">Reconnecting to server</h1>
           <p className="text-xs text-text-secondary">{sessionError}</p>
           <Button pill onClick={() => void retryHydrate()} className="w-full justify-center">
@@ -262,8 +263,14 @@ export default function CallLinkPage() {
 
   if (!hydrated || !user) {
     return (
-      <main className="min-h-[100dvh] flex items-center justify-center bg-[#0c0e13] text-white">
-        <Loader2 className="h-7 w-7 animate-spin text-accent" />
+      <main className="min-h-[100dvh] flex flex-col items-center justify-center gap-4 bg-[#0c0e13] text-white px-4 text-center">
+        <RelayLogo size="lg" />
+        <span
+          role="status"
+          aria-label="Connecting to Relay..."
+          className="h-10 w-10 rounded-full border-4 border-white/20 border-t-accent animate-spin"
+        />
+        <p className="text-sm text-white/75">Connecting to Relay...</p>
       </main>
     );
   }
@@ -304,20 +311,26 @@ export default function CallLinkPage() {
     <main className="min-h-[100dvh] flex flex-col bg-[#0c0e13] text-white px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6">
       {/* Top nav bar */}
       <header className="max-w-3xl w-full mx-auto flex items-center justify-between gap-3 pb-4">
-        <button
-          type="button"
-          onClick={() => {
-            if (previewStreamRef.current) {
-              stopMediaStream(previewStreamRef.current);
-              previewStreamRef.current = null;
-            }
-            router.push("/chats?tab=calls");
-          }}
-          className="inline-flex items-center gap-2 min-h-[44px] px-3 -ml-3 rounded-full text-sm font-medium text-white/85 hover:text-white hover:bg-white/10"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Calls</span>
-        </button>
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (previewStreamRef.current) {
+                stopMediaStream(previewStreamRef.current);
+                previewStreamRef.current = null;
+              }
+              router.push("/chats?tab=calls");
+            }}
+            className="inline-flex items-center gap-2 min-h-[44px] px-3 -ml-3 rounded-full text-sm font-medium text-white/85 hover:text-white hover:bg-white/10 shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Calls</span>
+          </button>
+          <div className="flex items-center gap-2">
+            <RelayLogo size="xs" />
+            <span className="text-sm font-semibold text-white">Relay</span>
+          </div>
+        </div>
 
         {resolved && !displayTerminalOrError && (
           <div className="flex items-center gap-2 text-xs text-white/75">

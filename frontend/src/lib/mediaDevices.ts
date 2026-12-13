@@ -120,10 +120,96 @@ export async function switchAudioInputDevice(
   return replaceTrackInStreamAndPeers(currentStream, track, peerConnections, "audio");
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function isCameraLockOrConstraintError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const name = "name" in err ? String((err as { name?: unknown }).name ?? "") : "";
+  return (
+    name === "NotReadableError" ||
+    name === "OverconstrainedError" ||
+    name === "AbortError" ||
+    name === "TrackStartError" ||
+    name === "SourceUnavailableError"
+  );
+}
+
+function stopVideoTracks(stream: MediaStream | null): void {
+  if (!stream) return;
+  for (const t of stream.getVideoTracks()) {
+    try {
+      t.stop();
+    } catch {
+      // ignore hardware stop errors
+    }
+  }
+}
+
+async function acquireVideoStreamWithMobileFallback(
+  constraints: MediaTrackConstraints,
+  currentStream: MediaStream | null,
+  fallbackConstraints?: MediaTrackConstraints
+): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: false, video: constraints });
+  } catch (err) {
+    if (!isCameraLockOrConstraintError(err)) {
+      throw err;
+    }
+    // Many Android/mobile browsers lock the camera sensor while an existing video track is live.
+    if (currentStream && currentStream.getVideoTracks().length > 0) {
+      stopVideoTracks(currentStream);
+      await sleep(100);
+      try {
+        return await navigator.mediaDevices.getUserMedia({ audio: false, video: constraints });
+      } catch (retryErr) {
+        if (fallbackConstraints) {
+          return navigator.mediaDevices.getUserMedia({ audio: false, video: fallbackConstraints });
+        }
+        throw retryErr;
+      }
+    }
+    if (fallbackConstraints) {
+      return navigator.mediaDevices.getUserMedia({ audio: false, video: fallbackConstraints });
+    }
+    throw err;
+  }
+}
+
+function pickPrimaryCameraForFacing(
+  devices: MediaDeviceInfo[],
+  targetFacing: "user" | "environment"
+): MediaDeviceInfo | undefined {
+  const isBackTarget = targetFacing === "environment";
+  const matches = devices.filter((d) => {
+    const label = d.label.toLowerCase();
+    if (isBackTarget) {
+      return label.includes("back") || label.includes("rear") || label.includes("environment");
+    }
+    return label.includes("front") || label.includes("user") || label.includes("facetime");
+  });
+  if (matches.length === 0) return undefined;
+  // Prefer the standard/primary camera over auxiliary ultrawide/macro/depth sensors
+  const primary = matches.find((d) => {
+    const label = d.label.toLowerCase();
+    return (
+      !label.includes("ultra") &&
+      !label.includes("wide") &&
+      !label.includes("macro") &&
+      !label.includes("tele") &&
+      !label.includes("depth")
+    );
+  });
+  return primary ?? matches[0];
+}
+
 export async function switchVideoInputDevice(
   opts: {
     deviceId?: string;
     facingMode?: "user" | "environment";
+    exactFacing?: boolean;
     videoConstraints?: MediaTrackConstraints;
     fallbackFront?: boolean;
   },
@@ -132,13 +218,18 @@ export async function switchVideoInputDevice(
   cameraOff: boolean
 ): Promise<{ stream: MediaStream; isFrontCamera: boolean; deviceId: string }> {
   const baseVideo: MediaTrackConstraints = { ...(opts.videoConstraints ?? {}) };
+  let fallbackVideo: MediaTrackConstraints | undefined;
+
   if (opts.deviceId) {
     baseVideo.deviceId = { exact: opts.deviceId };
   } else if (opts.facingMode) {
-    baseVideo.facingMode = { ideal: opts.facingMode };
+    baseVideo.facingMode = opts.exactFacing ? { exact: opts.facingMode } : { ideal: opts.facingMode };
+    if (opts.exactFacing) {
+      fallbackVideo = { ...(opts.videoConstraints ?? {}), facingMode: { ideal: opts.facingMode } };
+    }
   }
 
-  const fresh = await navigator.mediaDevices.getUserMedia({ audio: false, video: baseVideo });
+  const fresh = await acquireVideoStreamWithMobileFallback(baseVideo, currentStream, fallbackVideo);
   const track = fresh.getVideoTracks()[0];
   if (!track) {
     throw new Error("Selected camera unavailable");
@@ -147,11 +238,97 @@ export async function switchVideoInputDevice(
   const nextStream = await replaceTrackInStreamAndPeers(currentStream, track, peerConnections, "video");
   const isFront =
     opts.facingMode !== undefined
-      ? opts.facingMode === "user"
+      ? isTrackFrontCamera(track, opts.facingMode === "user")
       : isTrackFrontCamera(track, opts.fallbackFront ?? true);
   return {
     stream: nextStream,
     isFrontCamera: isFront,
     deviceId: track.getSettings?.().deviceId ?? opts.deviceId ?? "",
   };
+}
+
+export async function flipCameraTrack(opts: {
+  currentStream: MediaStream | null;
+  peerConnections: Iterable<RTCPeerConnection>;
+  currentIsFront: boolean;
+  cameraOff: boolean;
+  selectedDeviceId?: string;
+  videoConstraints?: MediaTrackConstraints;
+}): Promise<{ stream: MediaStream; isFrontCamera: boolean; deviceId: string; devices: EnumeratedCallDevices }> {
+  const list = await enumerateCallDevices();
+  const nextFacing: "user" | "environment" = opts.currentIsFront ? "environment" : "user";
+  const currentId =
+    opts.selectedDeviceId ||
+    opts.currentStream?.getVideoTracks()[0]?.getSettings?.().deviceId ||
+    "";
+
+  // 1. Prefer exact facingMode so multi-lens phones switch straight between main front and back cameras.
+  const exactTarget = pickPrimaryCameraForFacing(list.videoInputs, nextFacing);
+  const hasExplicitFacingLabels =
+    Boolean(pickPrimaryCameraForFacing(list.videoInputs, "user")) ||
+    Boolean(pickPrimaryCameraForFacing(list.videoInputs, "environment"));
+
+  if (exactTarget || hasExplicitFacingLabels || list.videoInputs.length <= 1) {
+    try {
+      const res = await switchVideoInputDevice(
+        {
+          facingMode: nextFacing,
+          exactFacing: true,
+          videoConstraints: opts.videoConstraints,
+          fallbackFront: nextFacing === "user",
+        },
+        opts.currentStream,
+        opts.peerConnections,
+        opts.cameraOff
+      );
+      if (res.isFrontCamera === (nextFacing === "user") || !exactTarget) {
+        return { ...res, devices: list };
+      }
+    } catch {
+      // Fall through to primary labeled deviceId if exact facingMode isn't supported
+    }
+
+    if (exactTarget && exactTarget.deviceId !== currentId) {
+      const res = await switchVideoInputDevice(
+        {
+          deviceId: exactTarget.deviceId,
+          videoConstraints: opts.videoConstraints,
+          fallbackFront: nextFacing === "user",
+        },
+        opts.currentStream,
+        opts.peerConnections,
+        opts.cameraOff
+      );
+      return { ...res, devices: list };
+    }
+  }
+
+  // 2. Desktop / laptops with multiple unlabeled external webcams: cycle device list.
+  if (list.videoInputs.length > 1) {
+    const idx = list.videoInputs.findIndex((d) => d.deviceId === currentId);
+    const nextCam = list.videoInputs[(idx + 1) % list.videoInputs.length];
+    const res = await switchVideoInputDevice(
+      {
+        deviceId: nextCam.deviceId,
+        videoConstraints: opts.videoConstraints,
+        fallbackFront: !opts.currentIsFront,
+      },
+      opts.currentStream,
+      opts.peerConnections,
+      opts.cameraOff
+    );
+    return { ...res, devices: list };
+  }
+
+  const res = await switchVideoInputDevice(
+    {
+      facingMode: nextFacing,
+      videoConstraints: opts.videoConstraints,
+      fallbackFront: nextFacing === "user",
+    },
+    opts.currentStream,
+    opts.peerConnections,
+    opts.cameraOff
+  );
+  return { ...res, devices: list };
 }

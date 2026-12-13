@@ -10,7 +10,8 @@ import {
   IS_FIREBASE_OTP_ENABLED,
   isPhoneLikeInput,
   normalizeIndianPhoneClient,
-} from "@/lib/firebase";
+} from "@/lib/firebaseCore";
+import { wakeupBackend } from "@/lib/api";
 import { consumePostLoginRedirect, savePostLoginRedirect } from "@/lib/redirect";
 import { useAuthStore } from "@/store/auth";
 
@@ -53,6 +54,7 @@ export default function LoginPage() {
       const next = new URLSearchParams(window.location.search).get("next");
       if (next) savePostLoginRedirect(next);
     }
+    wakeupBackend();
     void hydrate();
   }, [hydrate]);
 

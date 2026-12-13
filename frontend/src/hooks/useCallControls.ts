@@ -5,6 +5,7 @@ import { showToast } from "@/components/ui/Toast";
 import {
   applySinkIdToCallAudio,
   enumerateCallDevices,
+  flipCameraTrack,
   switchAudioInputDevice,
   switchVideoInputDevice,
   type EnumeratedCallDevices,
@@ -260,40 +261,17 @@ export function useCallControls({
   const flipCamera = useCallback(async () => {
     if (!hasLocalVideo) return;
     showControls();
-    const list = await enumerateCallDevices();
-    setDevices(list);
 
     try {
-      let res;
-      if (list.videoInputs.length > 1) {
-        const currId =
-          selectedCamRef.current ||
-          localStreamRef.current?.getVideoTracks()[0]?.getSettings?.().deviceId ||
-          "";
-        const idx = list.videoInputs.findIndex((d) => d.deviceId === currId);
-        const nextCam = list.videoInputs[(idx + 1) % list.videoInputs.length];
-        res = await switchVideoInputDevice(
-          {
-            deviceId: nextCam.deviceId,
-            videoConstraints,
-            fallbackFront: !isFrontRef.current,
-          },
-          localStreamRef.current,
-          getPeerConnections(),
-          cameraOffRef.current
-        );
-      } else {
-        const nextFacing = isFrontRef.current ? "environment" : "user";
-        res = await switchVideoInputDevice(
-          {
-            facingMode: nextFacing,
-            videoConstraints,
-          },
-          localStreamRef.current,
-          getPeerConnections(),
-          cameraOffRef.current
-        );
-      }
+      const res = await flipCameraTrack({
+        currentStream: localStreamRef.current,
+        peerConnections: getPeerConnections(),
+        currentIsFront: isFrontRef.current,
+        cameraOff: cameraOffRef.current,
+        selectedDeviceId: selectedCamRef.current,
+        videoConstraints,
+      });
+      setDevices(res.devices);
       onStreamReplaced(res.stream);
       onFrontCameraChange(res.isFrontCamera);
       if (res.deviceId) setSelectedCameraId(res.deviceId);

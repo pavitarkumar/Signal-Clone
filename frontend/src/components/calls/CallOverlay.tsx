@@ -54,11 +54,21 @@ export function CallOverlay({
 }: CallOverlayProps) {
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const [swapped, setSwapped] = useState(false);
 
   const isCallActive = Boolean(call);
   const isConnectedVideo = Boolean(
     call && call.status === "active" && call.hasRemoteVideo && remoteVideoStream
   );
+  const canSwap = Boolean(
+    isConnectedVideo && call && call.hasLocalVideo && !call.cameraOff && localStream
+  );
+
+  useEffect(() => {
+    if (!canSwap) {
+      setSwapped(false);
+    }
+  }, [canSwap]);
 
   useWakeLock(isCallActive && call?.status !== "incoming");
 
@@ -134,6 +144,11 @@ export function CallOverlay({
     statusLabel = formatCallDuration(call.durationSeconds);
   }
 
+  const mainStageStream = swapped && canSwap ? localStream : remoteVideoStream;
+  const mainStageMirrored = Boolean(swapped && canSwap && call.isFrontCamera);
+  const smallPreviewStream = swapped && canSwap ? remoteVideoStream : localStream;
+  const smallPreviewMirrored = swapped && canSwap ? false : call.isFrontCamera;
+
   return (
     <div
       role="dialog"
@@ -150,13 +165,17 @@ export function CallOverlay({
     >
       <audio ref={remoteAudioRef} data-call-audio="true" autoPlay playsInline />
 
-      {/* Full-screen remote stage using object-contain + blurred backdrop so faces never crop */}
+      {/* Full-screen main stage using object-contain + blurred backdrop so faces never crop */}
       <div
         className={`absolute inset-0 transition-opacity duration-300 ${
           showRemoteVideo ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
-        <VideoSurface stream={remoteVideoStream} blurredBackdrop />
+        <VideoSurface
+          stream={mainStageStream}
+          mirrored={mainStageMirrored}
+          blurredBackdrop
+        />
       </div>
 
       {/* Top status bar */}
@@ -219,12 +238,29 @@ export function CallOverlay({
         <p className="mt-1.5 text-sm text-white/75">{statusLabel}</p>
       </div>
 
-      {/* Draggable self preview (mirrored only on front camera) */}
+      {/* Draggable self / swapped preview (mirrored only on front camera) */}
       {showLocalPreview && (
         <DraggableSelfPreview
-          stream={localStream}
-          mirrored={call.isFrontCamera}
-          onTap={isConnectedVideo ? controls.toggleControls : undefined}
+          stream={smallPreviewStream}
+          mirrored={smallPreviewMirrored}
+          canSwap={canSwap}
+          label={
+            canSwap
+              ? swapped
+                ? `Show ${call.peerName} full screen`
+                : "Swap videos"
+              : undefined
+          }
+          onTap={
+            canSwap
+              ? () => {
+                  controls.showControls();
+                  setSwapped((prev) => !prev);
+                }
+              : isConnectedVideo
+                ? controls.toggleControls
+                : undefined
+          }
         />
       )}
 

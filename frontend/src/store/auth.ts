@@ -2,12 +2,7 @@
 
 import { create } from "zustand";
 import { ApiError, authApi, getStoredToken, setStoredToken } from "@/lib/api";
-import {
-  clearFirebaseOtpSession,
-  confirmFirebasePhoneOtp,
-  markFirebaseSessionConsumed,
-  sendFirebasePhoneOtp,
-} from "@/lib/firebase";
+import { clearStoredFirebaseVerificationState } from "@/lib/firebaseCore";
 import { registerUnauthorizedHandler } from "@/lib/sessionEvents";
 import { useConversationsStore } from "@/store/conversations";
 import { useMessagesStore } from "@/store/messages";
@@ -168,9 +163,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const res = await authApi.requestOtp(identifier);
       const provider = res.otp_provider === "firebase" ? "firebase" : "mock";
       if (provider === "firebase") {
+        const { sendFirebasePhoneOtp } = await import("@/lib/firebase");
         await sendFirebasePhoneOtp(res.identifier, recaptchaContainerId);
       } else {
-        clearFirebaseOtpSession();
+        clearStoredFirebaseVerificationState();
       }
       get().setPendingOtpSession(res.identifier, provider);
       set({ loading: false });
@@ -188,6 +184,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const provider = get().pendingOtpProvider;
       let res;
       if (provider === "firebase") {
+        const { confirmFirebasePhoneOtp, markFirebaseSessionConsumed } = await import(
+          "@/lib/firebase"
+        );
         const idToken = await confirmFirebasePhoneOtp(code, identifier);
         const retryDelays = [1500, 3000];
         let lastErr: unknown = null;
@@ -238,7 +237,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   loginDemo: async (identifier: string) => {
     set({ loading: true, error: null });
     try {
-      clearFirebaseOtpSession();
+      clearStoredFirebaseVerificationState();
       const otpRes = await authApi.requestOtp(identifier);
       const sessionRes = await authApi.verifyOtp(otpRes.identifier, "123456");
       resetChatCaches();
@@ -282,7 +281,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       // Clear local session regardless of network/expiry
     } finally {
-      clearFirebaseOtpSession();
+      if (get().pendingOtpProvider === "firebase") {
+        void import("@/lib/firebase")
+          .then((fb) => fb.clearFirebaseOtpSession())
+          .catch(() => {
+            clearStoredFirebaseVerificationState();
+          });
+      } else {
+        clearStoredFirebaseVerificationState();
+      }
       setStoredToken(null);
       resetChatCaches();
       get().setPendingOtpSession("", "mock");
